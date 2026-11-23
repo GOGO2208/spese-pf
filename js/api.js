@@ -31,6 +31,7 @@
     },
     async esci() { await sb.auth.signOut(); location.reload(); },
     async ruolo() { return await esegui(sb.rpc('mio_ruolo')); },
+    async nomi() { return (await esegui(sb.rpc('nomi_ruoli'))) || {}; },
     // Legge tutta la tabella a pagine da 1000 (limite di PostgREST), in ordine di data se c'è.
     async leggi(tabella, filtro) {
       const ordine = { categorie: 'ordine', ricorrenti: 'nome', contratti: 'tipo' }[tabella] || 'data';

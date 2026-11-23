@@ -28,7 +28,7 @@ const MESSAGGI = {
 const messaggioErrore = e => (MESSAGGI[e && e.codice] || MESSAGGI.errore) + (e && e.codice === 'errore' && e.messaggio ? ': ' + e.messaggio : '');
 
 const SCHEDE = [
-  { id: 'personali', nome: 'Personali', solo: 'giovanni' },
+  { id: 'personali', nome: 'Personali', solo: 'titolare' },
   { id: 'altre', nome: 'Altre spese' },
   { id: 'casa', nome: 'Casa' },
   { id: 'scadenzario', nome: 'Scadenzario' },
@@ -44,7 +44,7 @@ async function avvia(api, radice, opz) {
     st.ruolo = await api.ruolo();
     if (!st.ruolo) { schermata(st, 'non_autorizzato'); return st; }
     await carica(st);
-    if (!st.scheda) st.scheda = st.ruolo === 'giovanni' ? 'personali' : 'casa';
+    if (!st.scheda) st.scheda = st.ruolo === 'titolare' ? 'personali' : 'casa';
     disegna(st);
   } catch (e) { schermata(st, e && MESSAGGI[e.codice] ? e.codice : 'errore', e); }
   return st;
@@ -52,9 +52,10 @@ async function avvia(api, radice, opz) {
 
 async function carica(st) {
   const tabelle = ['altre_spese', 'spese_casa', 'casa_tutte', 'ricorrenti', 'contratti', 'categorie'];
-  if (st.ruolo === 'giovanni') tabelle.push('movimenti_personali');
-  const ris = await Promise.all(tabelle.map(t => st.api.leggi(t)));
+  if (st.ruolo === 'titolare') tabelle.push('movimenti_personali');
+  const [ris, nomi] = await Promise.all([Promise.all(tabelle.map(t => st.api.leggi(t))), st.api.nomi ? st.api.nomi() : {}]);
   tabelle.forEach((t, i) => { st.dati[t] = ris[i] || []; });
+  st.nomi = nomi || {};
   if (!st.dati.movimenti_personali) st.dati.movimenti_personali = [];
 }
 
@@ -264,7 +265,7 @@ function elencoMovimenti(c, st, righe, opz) {
     if (!tutte.length) ul.append(h('li', { class: 'tenue' }, 'Nessun movimento.'));
     tutte.slice(0, quante).forEach(m => ul.append(h('li', { 'data-id': m.id },
       h('span', null, h('strong', null, m.categoria || m.voce || ''), ' ',
-        h('span', { class: 'tenue' }, formatData(m.data) + (m.nota ? ' · ' + m.nota : '') + (opz.chi && m.inserita_da ? ' · ' + nomeRuolo(m.inserita_da) : ''))),
+        h('span', { class: 'tenue' }, formatData(m.data) + (m.nota ? ' · ' + m.nota : '') + (opz.chi && m.inserita_da ? ' · ' + nomeRuolo(m.inserita_da, st) : ''))),
       h('span', null, badgeSoglia(st, m, righe), ' ', h('span', { class: 'importo' }, (m.tipo === 'entrata' ? '+' : '') + formatEuro(m.importo)),
         modificabile(m) ? [' ', h('button', { class: 'piccolo', 'data-azione': 'modifica-mov', onclick: () => apri(m) }, 'Modifica'),
           ' ', h('button', { class: 'piccolo', 'data-azione': 'elimina-mov', onclick: () => elimina(m) }, 'Elimina')] : null))));
@@ -274,7 +275,7 @@ function elencoMovimenti(c, st, righe, opz) {
   riempi();
   c.append(h('h3', null, opz.titolo || 'Movimenti'), ul, altro);
 }
-const nomeRuolo = r => r === 'giovanni' ? 'Giovanni' : r === 'marti' ? 'Marti' : r || '';
+const nomeRuolo = (r, st) => (st && st.nomi && st.nomi[r]) || (r === 'titolare' ? 'Titolare' : r === 'partner' ? 'Partner' : r || '');
 
 // ---------- filtri (dal/al non si ricordano: ogni apertura parte dal mese corrente)
 const primoDelMese = d => d.slice(0, 8) + '01';
@@ -362,7 +363,7 @@ const VISTE = {
       mov.forEach(m => { per[m.inserita_da] = (per[m.inserita_da] || 0) + cent(m.importo); });
       ris.append(h('div', { class: 'riquadri' }, boxRiquadro('totale', 'Totale nel periodo', formatEuro(totale(mov, 'uscita')), mov.length + ' spese')),
         graficoBox('Per categoria', barreOrizzontali(perCategoria(mov.map(m => Object.assign({ tipo: 'uscita' }, m))).map(x => ({ etichetta: x.categoria, valore: x.totale })))),
-        graficoBox('Per persona', barreOrizzontali(Object.keys(per).sort().map(k => ({ etichetta: nomeRuolo(k), valore: euro(per[k]) })))));
+        graficoBox('Per persona', barreOrizzontali(Object.keys(per).sort().map(k => ({ etichetta: nomeRuolo(k, st), valore: euro(per[k]) })))));
       elencoMovimenti(ris, st, mov, { sezione: 'altre', chi: true });
     };
     c.append(barraFiltri(st, 'altre', f, { categorie: LISTE.uscita }, ridisegna), ris);
@@ -391,13 +392,13 @@ const VISTE = {
       graficoBox('Per voce, ' + anno, barreOrizzontali(perCategoria(dellAnno).map(x => ({ etichetta: x.categoria, valore: x.totale })))));
     const prossime = scadenzario(ric, st.dati.contratti || [], st.dati.casa_tutte, st.oggi, 60);
     c.append(h('section', { class: 'scheda-box' }, h('h3', null, 'Prossime scadenze (60 giorni)'), elencoScadenze(prossime)));
-    elencoMovimenti(c, st, righe, { sezione: 'casa', modificabile: m => m.origine !== 'giovanni', titolo: 'Spese di casa' });
+    elencoMovimenti(c, st, righe, { sezione: 'casa', modificabile: m => m.origine !== 'titolare', titolo: 'Spese di casa' });
     pulsantePiu(c, 'casa', st);
   },
   scadenzario(c, st) {
     c.append(h('h2', null, 'Scadenzario'));
     const g = st.giorniScad || 30, ric = st.dati.ricorrenti || [];
-    // conferme: casa_tutte (casa + personali di casa) e, per Giovanni, tutte le personali
+    // conferme: casa_tutte (casa + personali di casa) e, per il titolare, tutte le personali
     const mov = (st.dati.casa_tutte || []).concat(st.dati.movimenti_personali || []);
     c.append(h('div', { class: 'interruttore' }, [[30, '30 giorni'], [90, '90 giorni'], [365, '12 mesi']].map(([n, t]) =>
       h('button', { type: 'button', 'data-giorni': n, class: n === g ? 'attiva' : null, onclick: () => { st.giorniScad = n; disegna(st); } }, t))));
