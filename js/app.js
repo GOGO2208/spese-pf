@@ -1,4 +1,4 @@
-// Interfaccia del sito spese. avvia(api, radice, {oggi}) disegna tutto dentro radice.
+// Interfaccia del sito spese. avvia(api, nodo, {oggi}) disegna tutto dentro nodo.
 // Dipende da calc.js e grafici.js; i dati arrivano solo tramite l'oggetto api (vero: api.js, finto: test/fixture/api-finta.js).
 'use strict';
 
@@ -36,9 +36,9 @@ const SCHEDE = [
 ];
 
 // ---------- avvio e stati
-async function avvia(api, radice, opz) {
+async function avvia(api, nodo, opz) {
   opz = opz || {};
-  const st = { api, radice, oggi: opz.oggi || oggiRoma(), ruolo: null, scheda: opz.scheda || null, dati: {} };
+  const st = { api, nodo, oggi: opz.oggi || oggiRoma(), ruolo: null, scheda: opz.scheda || null, dati: {} };
   try {
     if (!(await api.sessione())) { schermata(st, 'login'); return st; }
     st.ruolo = await api.ruolo();
@@ -60,7 +60,7 @@ async function carica(st) {
 }
 
 function schermata(st, tipo, err) {
-  const r = st.radice; r.replaceChildren();
+  const r = st.nodo; r.replaceChildren();
   if (tipo === 'login') {
     r.append(h('main', { class: 'centro' }, h('h1', null, 'Spese di casa'),
       h('p', null, 'Accedi con il tuo account Google.'),
@@ -74,7 +74,7 @@ function schermata(st, tipo, err) {
 }
 
 function disegna(st) {
-  const r = st.radice; r.replaceChildren();
+  const r = st.nodo; r.replaceChildren();
   const schede = SCHEDE.filter(s => !s.solo || s.solo === st.ruolo);
   const nav = h('nav', { class: 'schede' }, schede.map(s => h('button', {
     'data-scheda': s.id, class: s.id === st.scheda ? 'attiva' : null,
@@ -91,7 +91,7 @@ async function aggiorna(st) {
   try { await carica(st); disegna(st); } catch (e) { mostraErrore(st, e); }
 }
 function mostraErrore(st, e) {
-  const c = st.radice.querySelector('#corpo') || st.radice;
+  const c = st.nodo.querySelector('#corpo') || st.nodo;
   const vecchio = c.querySelector('.avviso.errore'); if (vecchio) vecchio.remove();
   c.prepend(h('p', { class: 'avviso errore', role: 'alert' }, messaggioErrore(e)));
 }
