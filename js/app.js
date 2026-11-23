@@ -394,6 +394,74 @@ const VISTE = {
     elencoMovimenti(c, st, righe, { sezione: 'casa', modificabile: m => m.origine !== 'giovanni', titolo: 'Spese di casa' });
     pulsantePiu(c, 'casa', st);
   },
-  scadenzario: (c, st) => c.append(h('h2', null, 'Scadenzario')),
-  contratti: (c, st) => c.append(h('h2', null, 'Contratti'))
+  scadenzario(c, st) {
+    c.append(h('h2', null, 'Scadenzario'));
+    const g = st.giorniScad || 30, ric = st.dati.ricorrenti || [];
+    // conferme: casa_tutte (casa + personali di casa) e, per Giovanni, tutte le personali
+    const mov = (st.dati.casa_tutte || []).concat(st.dati.movimenti_personali || []);
+    c.append(h('div', { class: 'interruttore' }, [[30, '30 giorni'], [90, '90 giorni'], [365, '12 mesi']].map(([n, t]) =>
+      h('button', { type: 'button', 'data-giorni': n, class: n === g ? 'attiva' : null, onclick: () => { st.giorniScad = n; disegna(st); } }, t))));
+    if (g === 365) {
+      const p = previsione12Mesi(ric, mov, st.oggi), somma = k => euro(p.reduce((a, x) => a + cent(x[k]), 0));
+      const dd = p.reduce((a, x) => a + x.daDefinire, 0);
+      c.append(h('div', { class: 'riquadri' },
+        boxRiquadro('certo', 'Certo, prossimi 12 mesi', formatEuro(somma('certo'))),
+        boxRiquadro('stimato', 'Stimato, prossimi 12 mesi', formatEuro(somma('stimato')), 'bollette e voci variabili'),
+        boxRiquadro('dadefinire', 'Da definire', String(dd), dd === 1 ? 'scadenza senza importo' : 'scadenze senza importo')),
+        graficoBox('Uscite previste per mese', barreImpilate(p.map(x => ({ etichetta: meseBreve(x.mese), parti: { Certo: x.certo, Stimato: x.stimato } })), ['Certo', 'Stimato'])));
+    }
+    c.append(h('section', { class: 'scheda-box' }, elencoScadenze(scadenzario(ric, st.dati.contratti || [], mov, st.oggi, g))));
+  },
+  contratti(c, st) {
+    c.append(h('h2', null, 'Contratti'));
+    const lista = (st.dati.contratti || []).slice().sort((a, b) => (a.scadenza || '9999') < (b.scadenza || '9999') ? -1 : 1);
+    if (!lista.length) c.append(h('p', { class: 'tenue' }, 'Nessun contratto.'));
+    const tra60 = addGiorni(st.oggi, 60);
+    lista.forEach(k => {
+      const inScadenza = k.scadenza && k.scadenza >= st.oggi && k.scadenza <= tra60;
+      const riga = (et, v) => v ? h('div', null, h('span', { class: 'tenue' }, et + ': '), v) : null;
+      c.append(h('section', { class: 'scheda-box', 'data-contratto': k.id },
+        h('h3', null, (k.fornitore || k.tipo) + ' ', h('span', { class: 'badge' }, k.tipo), inScadenza ? [' ', h('span', { class: 'badge allarme' }, 'in scadenza')] : null),
+        riga('Oggetto', k.oggetto), riga('Intestatari', k.intestatari),
+        riga('Decorrenza', k.decorrenza && formatData(k.decorrenza)), riga('Scadenza', k.scadenza && formatData(k.scadenza)),
+        riga('Preavviso disdetta', k.preavviso_giorni ? k.preavviso_giorni + ' giorni' : null),
+        riga('Importo', k.importo ? formatEuro(k.importo) + (k.periodicita ? ' · ' + k.periodicita : '') : null), riga('Note', k.note),
+        h('div', { class: 'azioni' },
+          /^https:\/\//i.test(k.link_drive || '') ? h('a', { href: k.link_drive, target: '_blank', rel: 'noopener noreferrer', class: 'piccolo' }, 'Apri su Drive') : null, ' ',
+          h('button', { class: 'piccolo', 'data-azione': 'modifica-contratto', onclick: () => moduloContratto(c, st, k) }, 'Modifica'))));
+    });
+    c.append(h('button', { class: 'piu', 'data-azione': 'nuovo-contratto', 'aria-label': 'Nuovo contratto', onclick: () => moduloContratto(c, st, null) }, '+'));
+  }
 };
+
+function moduloContratto(c, st, k) {
+  k = k || {};
+  const vecchio = c.querySelector('.modulo'); if (vecchio) vecchio.remove();
+  const msg = h('p', { class: 'avviso errore', role: 'alert', hidden: true });
+  const campo = (nome, et, attr) => h('div', null, h('label', null, et), h('input', Object.assign({ 'data-campo': nome, value: k[nome] == null ? '' : (nome === 'importo' ? numeroInCampo(k[nome]) : k[nome]), autocomplete: 'off' }, attr || {})));
+  const modulo = h('form', { class: 'modulo', onsubmit: async e => {
+    e.preventDefault();
+    const v = n => modulo.querySelector('[data-campo="' + n + '"]').value.trim();
+    const errore = t => { msg.textContent = t; msg.hidden = false; };
+    if (!v('tipo')) return errore('Il tipo è obbligatorio');
+    const imp = v('importo') ? parseImporto(v('importo')) : null;
+    if (v('importo') && imp == null) return errore('Importo non valido');
+    const pre = v('preavviso_giorni') ? parseInt(v('preavviso_giorni'), 10) : null;
+    if (v('preavviso_giorni') && !(pre >= 0)) return errore('Preavviso non valido');
+    if (v('link_drive') && !/^https:\/\//i.test(v('link_drive'))) return errore('Il link deve iniziare con https://');
+    const riga = { tipo: v('tipo'), fornitore: v('fornitore') || null, oggetto: v('oggetto') || null, intestatari: v('intestatari') || null,
+      decorrenza: v('decorrenza') || null, scadenza: v('scadenza') || null, preavviso_giorni: pre, importo: imp, periodicita: v('periodicita') || null,
+      link_drive: v('link_drive') || null, note: v('note') || null };
+    try { if (k.id) await st.api.aggiorna('contratti', k.id, riga); else await st.api.inserisci('contratti', riga); }
+    catch (err) { return errore(messaggioErrore(err)); }
+    modulo.remove(); await aggiorna(st);
+  } },
+    h('h3', null, k.id ? 'Modifica contratto' : 'Nuovo contratto'),
+    campo('tipo', 'Tipo (es. Polizza, Utenza, Mutuo)'), campo('fornitore', 'Fornitore'), campo('oggetto', 'Oggetto'), campo('intestatari', 'Intestatari'),
+    campo('decorrenza', 'Decorrenza', { type: 'date' }), campo('scadenza', 'Scadenza', { type: 'date' }),
+    campo('preavviso_giorni', 'Preavviso disdetta (giorni)', { inputmode: 'numeric' }), campo('importo', 'Importo (€)', { inputmode: 'decimal' }),
+    campo('periodicita', 'Periodicità (es. mensile, annuale)'), campo('link_drive', 'Link al PDF su Drive (https://…)', { inputmode: 'url' }), campo('note', 'Note'),
+    msg, h('div', { class: 'azioni' }, h('button', { type: 'button', onclick: () => modulo.remove() }, 'Annulla'), h('button', { type: 'submit', class: 'primario', 'data-azione': 'salva' }, 'Salva')));
+  c.append(modulo);
+  return modulo;
+}
