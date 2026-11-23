@@ -88,6 +88,93 @@ function serieMensile(mov, dal, al) {
   });
 }
 
+// ---------- ricorrenti
+function addGiorni(d, n) {
+  const t = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + n));
+  return t.getUTCFullYear() + '-' + pad2(t.getUTCMonth() + 1) + '-' + pad2(t.getUTCDate());
+}
+function importoAl(r, data) {                // vale l'ultimo cambio con dal <= data
+  let v = r.importo == null ? null : r.importo;
+  (r.cambi || []).slice().sort((a, b) => a.dal < b.dal ? -1 : 1).forEach(c => { if (c.dal <= data) v = c.importo; });
+  return v;
+}
+function occorrenze(r, dal, al) {
+  const da = r.inizio && r.inizio > dal ? r.inizio : dal, a = r.fine && r.fine < al ? r.fine : al;
+  if (da > a) return [];
+  const voce = (data, importo) => ({ ricorrente_id: r.id, data, importo, certezza: r.certezza });
+  if (r.frequenza === 'date')
+    return (r.date_previste || []).filter(x => x.data >= da && x.data <= a).map(x => voce(x.data, x.importo));
+  const out = [];
+  for (const k of mesiTra(meseDi(da), meseDi(a))) {
+    const [y, m] = k.split('-').map(Number);
+    if (r.frequenza === 'annuale' && m !== r.mese) continue;
+    const d = dataClamp(y, m, r.giorno);
+    if (d >= da && d <= a) out.push(voce(d, importoAl(r, d)));
+  }
+  return out;
+}
+const confermata = (o, mov) => mov.some(m => m.ricorrente_id === o.ricorrente_id && m.ricorrenza_data === o.data);
+function daConfermare(ricorrenti, movimenti, oggi) {
+  return ricorrenti.flatMap(r => occorrenze(r, r.inizio || oggi, oggi)).filter(o => !confermata(o, movimenti))
+    .sort((a, b) => a.data < b.data ? -1 : 1);
+}
+function stimaImporto(r, storico) {
+  const st = storico.filter(m => m.ricorrente_id === r.id)
+    .sort((a, b) => (a.ricorrenza_data || a.data) < (b.ricorrenza_data || b.data) ? -1 : 1).slice(-6).map(m => m.importo);
+  if (!st.length) return { importo: r.importo, min: r.importo, max: r.importo, n: 0 };
+  return { importo: euro(Math.round(st.reduce((s, v) => s + cent(v), 0) / st.length)), min: Math.min(...st), max: Math.max(...st), n: st.length };
+}
+const fuoriSoglia = (previsto, confermato) => cent(confermato) > cent(previsto) * 1.15;
+
+function futureOccorrenze(ricorrenti, movimenti, dal, al) {
+  return ricorrenti.flatMap(r => occorrenze(r, dal, al).map(o => {
+    if (r.certezza === 'stimata') { const s = stimaImporto(r, movimenti); o.importo = s.importo; o.min = s.min; o.max = s.max; }
+    if (r.certezza === 'da_definire') o.importo = null;
+    o.nome = r.nome; o.tipo = 'ricorrente'; return o;
+  })).filter(o => !confermata(o, movimenti));
+}
+function scadenzario(ricorrenti, contratti, movimenti, oggi, giorni) {
+  const al = addGiorni(oggi, giorni), out = futureOccorrenze(ricorrenti, movimenti, oggi, al);
+  (contratti || []).forEach(k => {
+    if (!k.scadenza) return;
+    const nome = k.fornitore || k.tipo;
+    if (k.preavviso_giorni) out.push({ data: addGiorni(k.scadenza, -k.preavviso_giorni), nome: nome + ' — termine disdetta', importo: null, certezza: 'promemoria', tipo: 'contratto', contratto_id: k.id });
+    out.push({ data: k.scadenza, nome: nome + ' — scadenza', importo: null, certezza: 'promemoria', tipo: 'contratto', contratto_id: k.id });
+  });
+  return out.filter(o => o.data >= oggi && o.data <= al).sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
+}
+function previsione12Mesi(ricorrenti, movimenti, oggi) {
+  const mesi = mesiTra(meseDi(oggi), spostaMese(meseDi(oggi), 11)), fine = mesi[11] + '-31';
+  const occ = futureOccorrenze(ricorrenti, movimenti, oggi, fine);
+  return mesi.map(k => {
+    const g = occ.filter(o => meseDi(o.data) === k);
+    const tot = c => euro(g.filter(o => o.certezza === c && o.importo != null).reduce((s, o) => s + cent(o.importo), 0));
+    return { mese: k, certo: tot('certa'), stimato: tot('stimata'), daDefinire: g.filter(o => o.importo == null).length };
+  });
+}
+
+// ---------- mutuo (180.000 €, 15 anni; 10 anni fisso 2,85%, poi Euribor 3M + 1,10%)
+const MUTUO = { capitale: 180000, mesi: 180, tassoFisso: 0.0285, mesiFisso: 120, spread: 0.011, euriborStimato: 0.026,
+  rata: 1237.86, incasso: 2.50, primaRata: '2026-07', primaRataImporto: 1308.13, giornoRata: 28 };
+function ratePagate(oggi) {
+  if (meseDi(oggi) < MUTUO.primaRata) return 0;
+  return Math.min(MUTUO.mesi, mesiTra(MUTUO.primaRata, meseDi(oggi)).filter(k => {
+    const [y, m] = k.split('-').map(Number); return dataClamp(y, m, MUTUO.giornoRata) <= oggi;
+  }).length);
+}
+function residuoDopo(c, tassoAnnuo, mesiTot, k) {     // piano alla francese: residuo dopo k rate su mesiTot
+  const i = tassoAnnuo / 12, rata = c * i / (1 - Math.pow(1 + i, -mesiTot));
+  for (let n = 0; n < k; n++) c -= rata - c * i;
+  return c;
+}
+function residuoMutuo(oggi) {
+  const k = ratePagate(oggi), F = MUTUO.mesiFisso;
+  if (k <= F) return euro(cent(residuoDopo(MUTUO.capitale, MUTUO.tassoFisso, MUTUO.mesi, k)));
+  const c = residuoDopo(MUTUO.capitale, MUTUO.tassoFisso, MUTUO.mesi, F);
+  return euro(cent(Math.max(0, residuoDopo(c, MUTUO.euriborStimato + MUTUO.spread, MUTUO.mesi - F, k - F))));
+}
+const mesiAlVariabile = oggi => Math.max(0, MUTUO.mesiFisso - ratePagate(oggi));
+
 function calore(mov, dal, al) {
   const mesi = mesiTra(dal, al), usc = mov.filter(m => m.tipo === 'uscita');
   const categorie = perCategoria(usc.filter(m => meseDi(m.data) >= dal && meseDi(m.data) <= al)).map(x => x.categoria);
