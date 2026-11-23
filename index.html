@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Spese di casa</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icona.svg" type="image/svg+xml">
+<meta name="theme-color" content="#2f5d50">
+<link rel="stylesheet" href="css/stile.css">
+</head>
+<body>
+<div id="app"><main class="centro"><p>Caricamento…</p></main></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/calc.js"></script>
+<script src="js/grafici.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+<script>
+  if (window.API) avvia(window.API, document.getElementById('app'));
+  else document.getElementById('app').innerHTML = '<main class="centro"><p class="avviso">Impossibile caricare la libreria di accesso: controlla la connessione e ricarica.</p></main>';
+</script>
+</body>
+</html>
