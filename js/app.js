@@ -99,7 +99,7 @@ function mostraErrore(st, e) {
 // ---------- liste fisse (le stesse di db/010_categorie.sql; si usano quelle dell'archivio se ci sono)
 const LISTE = {
   uscita: ['Spesa', 'Ristorante', 'Lavoro', 'Svago', 'Sport', 'Abbigliamento', 'Cura personale', 'Salute', 'Regalo', 'Vacanza', 'Auto', 'Trasporto', 'Abbonamenti e telefono', 'Tasse', 'Versamento casa', 'Casa', 'Varie'],
-  entrata: ['Stipendio', 'Rimborso', 'Interessi', 'Altro'],
+  entrata: ['Stipendio', 'Rimborso', 'Interessi', 'Disinvestimenti', 'Altro'],
   casa: ['Mutuo', 'Condominio', 'Luce', 'Internet', 'Polizza casa', 'TARI', 'Arredamento', 'Elettrodomestici', 'Manutenzione', 'Lavori', 'Notaio e imposte', 'Altro'],
   banche: ['ISP', 'BBVA', 'Revolut', 'Paypal', 'Contanti', 'Altro']
 };
