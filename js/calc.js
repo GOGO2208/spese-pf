@@ -108,6 +108,7 @@ function occorrenze(r, dal, al) {
   for (const k of mesiTra(meseDi(da), meseDi(a))) {
     const [y, m] = k.split('-').map(Number);
     if (r.frequenza === 'annuale' && m !== r.mese) continue;
+    if (r.frequenza === 'bimestrale' && ((y - +r.inizio.slice(0, 4)) * 12 + m - +r.inizio.slice(5, 7)) % 2) continue;
     const d = dataClamp(y, m, r.giorno);
     if (d >= da && d <= a) out.push(voce(d, importoAl(r, d)));
   }
