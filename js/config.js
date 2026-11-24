@@ -1,3 +1,2 @@
 // Indirizzo del progetto Supabase e chiave pubblica (anon): senza login autorizzato non apre nulla.
-// Valori reali impostati al Task 4/10.
-window.CONFIG = { url: 'https://PROGETTO.supabase.co', anonKey: 'ANON_KEY' };
+window.CONFIG = { url: 'https://tifbldrhylnpcbjwuhqq.supabase.co', anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRpZmJsZHJoeWxucGNiand1aHFxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1NDEyNjAsImV4cCI6MjExMTExNzI2MH0.uhsxMjPsFBz1Cl66gQMPflaD0ijSycj0ARECmFlrHZQ' };
