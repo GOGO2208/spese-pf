@@ -206,8 +206,16 @@ const movimentiDi = (st, sezione) => sezione === 'casa' ? (st.dati.spese_casa ||
 function previstoPer(r, storico, data) {
   return r.certezza === 'stimata' ? stimaImporto(r, storico).importo : importoAl(r, data);
 }
+// nota chiara per la spesa confermata: "Rata condominio novembre 2026", "Prima rata condominio", "Bolletta luce novembre 2026", "<nome della polizza> 2027"
+const PREFISSI_NOTA = { Mutuo: 'Rata mutuo', Condominio: 'Rata condominio', Luce: 'Bolletta luce', Internet: 'Internet', TARI: 'TARI' };
+function notaConferma(r, data) {
+  if (r.frequenza === 'annuale') return r.nome + ' ' + data.slice(0, 4);
+  const pref = PREFISSI_NOTA[r.voce] || r.nome;
+  if (r.frequenza === 'date' && (r.date_previste || [])[0] && r.date_previste[0].data === data && /^Rata /.test(pref)) return 'Prima r' + pref.slice(1);
+  return pref + ' ' + nomeMese(meseDi(data));
+}
 function rigaConferma(st, sezione, r, data, importo) {
-  const base = { data, importo, nota: r.nome, ricorrente_id: r.id, ricorrenza_data: data };
+  const base = { data, importo, nota: notaConferma(r, data), ricorrente_id: r.id, ricorrenza_data: data };
   if (sezione === 'casa') return Object.assign(base, { voce: r.voce || 'Altro', tipo_spesa: 'ricorrente', contratto_id: r.contratto_id || null });
   return Object.assign(base, { tipo: 'uscita', categoria: r.categoria || 'Varie', banca: leggiLS('ultime:banca') || 'ISP',
     casa: !!r.casa, voce_casa: r.casa ? (r.voce || 'Altro') : null, straordinario: false });
