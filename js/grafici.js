@@ -30,6 +30,7 @@ function legenda(nomi, y) {
 }
 
 // [{etichetta, valore}] → barre orizzontali ordinate come arrivano
+// opz.scegli(d): se c'è, ogni riga è un pulsante (tocco, Invio o spazio) con data-voce = etichetta
 function barreOrizzontali(dati, opz) {
   opz = opz || {};
   if (!dati || !dati.length) return vuoto();
@@ -37,7 +38,14 @@ function barreOrizzontali(dati, opz) {
   const max = Math.max(...dati.map(d => d.valore)) || 1, svg = svgBase(W, H, opz.etichetta);
   dati.forEach((d, i) => {
     const y = i * riga + 4, w = Math.max(2, (W - L - R) * d.valore / max), titolo = d.etichetta + ': ' + formatEuro(d.valore);
-    svg.append(s('g', null,
+    const g = opz.scegli ? s('g', { class: 'cliccabile', 'data-voce': d.etichetta, role: 'button', tabindex: 0, 'aria-label': titolo + ', mostra le spese' }) : s('g');
+    if (opz.scegli) {
+      g.append(s('rect', { x: 0, y, width: W, height: riga - 2, fill: 'transparent', class: 'area' }));
+      g.addEventListener('click', () => opz.scegli(d));
+      g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opz.scegli(d); } });
+    }
+    svg.append(g);
+    g.append(s('g', null,
       s('text', { x: L - 8, y: y + 13, 'text-anchor': 'end' }, accorcia(d.etichetta, L)),
       s('rect', { x: L, y: y + 3, width: w.toFixed(1), height: 14, rx: 4, fill: opz.colore || SERIE[0] }, tt(titolo)),
       s('text', { x: L + w + 6, y: y + 14 }, formatEuro(d.valore))));
@@ -112,4 +120,38 @@ function barreImpilate(dati, nomi, opz) {
     if (i % ogni === 0) svg.append(s('text', { x: cx, y: H - 8, 'text-anchor': 'middle' }, d.etichetta.replace(/\/20/, '/')));
   });
   return svg;
+}
+
+// [{etichetta, parti:{Nome: valore}}], nomi → colonne affiancate per gruppo (max 2), 2px di stacco, legenda in alto
+function barreAffiancate(dati, nomi, opz) {
+  opz = opz || {};
+  if (!dati || !dati.length) return vuoto();
+  nomi = nomi.slice(0, 2);
+  const W = larghezza(), H = 220, L = 44, T = 28, B = 26, R = 8, svg = svgBase(W, H, opz.etichetta);
+  const sc = scalaY(Math.max(...dati.flatMap(d => nomi.map(n => d.parti[n] || 0))));
+  const y = v => (H - T - B) * v / sc.top, larg = (W - L - R) / dati.length, bw = Math.max(3, Math.min(16, (larg * 0.72 - 2) / nomi.length));
+  sc.tacche.forEach(t => svg.append(s('line', { x1: L, x2: W - R, y1: H - B - y(t), y2: H - B - y(t), stroke: 'var(--griglia)', 'stroke-width': 1 }),
+    s('text', { x: L - 6, y: H - B - y(t) + 4, 'text-anchor': 'end' }, eurBreve(t))));
+  svg.append(legenda(nomi, 14));
+  const ogni = Math.max(1, Math.ceil(dati.length / Math.max(4, Math.floor(W / 50))));
+  dati.forEach((d, i) => {
+    const cx = L + larg * i + larg / 2, x0 = cx - (bw * nomi.length + 2 * (nomi.length - 1)) / 2;
+    nomi.forEach((n, k) => {
+      const v = d.parti[n] || 0, hh = v > 0 ? Math.max(2, y(v)) : 0;
+      if (!hh) return;
+      svg.append(s('path', { d: barraArrotondata(x0 + k * (bw + 2), H - B - hh, bw, hh, Math.min(4, bw / 2)), fill: SERIE[k], 'data-parte': n },
+        tt(d.etichetta + ' · ' + n + ': ' + formatEuro(v))));
+    });
+    // area di tocco grande quanto la colonna del mese, con il riepilogo del mese
+    svg.append(s('rect', { x: (L + larg * i).toFixed(1), y: T, width: larg.toFixed(1), height: H - T - B, fill: 'transparent' },
+      tt(d.etichetta + '\n' + nomi.map(n => n + ': ' + formatEuro(d.parti[n] || 0)).join('\n'))));
+    if (i % ogni === 0) svg.append(s('text', { x: cx, y: H - 8, 'text-anchor': 'middle' }, d.etichetta.replace(/\/20/, '/')));
+  });
+  return svg;
+}
+// rettangolo con gli angoli in alto arrotondati e la base dritta sull'asse
+function barraArrotondata(x, y, w, hh, r) {
+  r = Math.min(r, hh);
+  return 'M' + x.toFixed(1) + ',' + (y + hh).toFixed(1) + 'V' + (y + r).toFixed(1) + 'Q' + x.toFixed(1) + ',' + y.toFixed(1) + ' ' + (x + r).toFixed(1) + ',' + y.toFixed(1) +
+    'H' + (x + w - r).toFixed(1) + 'Q' + (x + w).toFixed(1) + ',' + y.toFixed(1) + ' ' + (x + w).toFixed(1) + ',' + (y + r).toFixed(1) + 'V' + (y + hh).toFixed(1) + 'Z';
 }

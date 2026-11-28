@@ -59,6 +59,9 @@ label.riga input { width: auto; }
 .filtri { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .grafico { width: 100%; overflow-x: auto; } .grafico svg { display: block; max-width: 100%; height: auto; }
 .grafico text { fill: var(--testo); font-size: 11px; }
+.grafico .cliccabile { cursor: pointer; outline: none; } .grafico .cliccabile:hover .area, .grafico .cliccabile:focus-visible .area { fill: var(--griglia); }
+.grafico .cliccabile.scelta .area { fill: var(--griglia); } .grafico .cliccabile.scelta text { font-weight: 700; }
+.dettaglio-categoria:not(:empty) { border-top: 1px solid var(--bordo); margin-top: .6em; padding-top: .2em; }
 
 .piu { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 58px; height: 58px; border-radius: 50%; font-size: 30px; line-height: 1;
   background: var(--primario); color: var(--primario-testo); border: none; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
@@ -67,3 +70,68 @@ label.riga input { width: auto; }
 .modulo .azioni { display: flex; gap: 8px; margin-top: 12px; } .modulo .azioni button { flex: 1; }
 .interruttore { display: flex; gap: 6px; } .interruttore button { flex: 1; } .interruttore button.attiva { background: var(--primario); color: var(--primario-testo); }
 @media (min-width: 720px) { .modulo { inset: 10vh auto auto 50%; transform: translateX(-50%); width: 480px; border-radius: 16px; } }
+.scelta-categorie { grid-column: 1 / -1; }
+.scelta-categorie summary { cursor: pointer; font-weight: 600; padding: .35em 0; }
+.scelta-categorie .riassunto { font-weight: 400; color: var(--primario); }
+.scelta-categorie .caselle { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 10px; margin: .4em 0; }
+.scelta-categorie .caselle label { min-height: 32px; margin: 0; display: flex; align-items: center; gap: 6px; }
+
+/* ---- aspetto 2026-11-28: schede morbide, numero principale in evidenza, elenchi come nelle app delle banche ---- */
+:root { --raggio: 16px; --ombra: 0 1px 2px rgba(20,30,25,.05), 0 4px 14px rgba(20,30,25,.06); --hero-1: #2f5d50; --hero-2: #3f7a69; --hero-testo: #ffffff; --morbido: #eef1ed; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ombra: none; --hero-1: #23453b; --hero-2: #2e5c4f; --hero-testo: #f1f6f3; --morbido: #232b27; } }
+:root[data-theme="dark"] { --ombra: none; --hero-1: #23453b; --hero-2: #2e5c4f; --hero-testo: #f1f6f3; --morbido: #232b27; }
+body { font-feature-settings: "tnum" 1; }
+h2 { font-size: 1.5rem; font-weight: 700; letter-spacing: -.01em; margin: .8em 0 .4em; }
+h3 { font-size: 1.02rem; font-weight: 650; }
+.testata { border-bottom: none; }
+.titolo { font-size: 1.05rem; font-weight: 700; }
+.schede { border-bottom: 1px solid var(--bordo); padding-top: 2px; }
+.schede button { border: none; background: var(--morbido); font-weight: 550; padding: .5em 1em; }
+.scheda-box { border: none; box-shadow: var(--ombra); padding: 14px 16px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .scheda-box, :root:not([data-theme="light"]) .riquadro { border: 1px solid var(--bordo); } }
+:root[data-theme="dark"] .scheda-box, :root[data-theme="dark"] .riquadro { border: 1px solid var(--bordo); }
+
+.hero { background: linear-gradient(135deg, var(--hero-1), var(--hero-2)); color: var(--hero-testo); border-radius: var(--raggio); padding: 18px 18px 16px; margin: 10px 0; }
+.hero .etichetta { font-size: .9rem; opacity: .85; }
+.hero .valore { font-size: 2.1rem; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; margin: .1em 0; font-variant-numeric: tabular-nums; }
+.hero .nota { font-size: .88rem; opacity: .9; }
+.avanzamento { height: 8px; border-radius: 99px; background: rgba(255,255,255,.25); margin-top: 10px; overflow: hidden; }
+.avanzamento span { display: block; height: 100%; border-radius: 99px; background: var(--hero-testo); }
+
+.riquadri { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.riquadro { border: none; box-shadow: var(--ombra); border-radius: 14px; padding: 12px 14px; }
+.riquadro .valore { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.riquadro.negativo .valore { color: var(--pericolo); }
+
+.pillole { background: var(--morbido); border-radius: 999px; padding: 3px; gap: 2px; }
+.pillole button { border: none; background: transparent; border-radius: 999px; font-weight: 550; }
+.pillole button.attiva { background: var(--carta); color: var(--testo); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.intervallo { margin: .5em 0 .2em; }
+.altri-filtri { margin-top: .3em; } .altri-filtri summary, .riepilogo summary { cursor: pointer; }
+.altri-filtri summary { font-weight: 600; padding: .35em 0; color: var(--tenue); }
+
+/* elenco movimenti */
+.movimenti li { flex-wrap: nowrap; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--griglia); }
+.movimenti li.intestazione-mese { position: sticky; top: 0; background: var(--carta); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); font-weight: 650; padding: 14px 0 6px; border-bottom: none; }
+.movimenti .icona { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 50%; background: var(--morbido); display: grid; place-items: center; font-size: 18px; color: var(--tenue); font-weight: 700; }
+.movimenti .testo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.movimenti .testo strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.movimenti .testo .tenue { font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.movimenti .destra { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.movimenti li.entrata .importo { color: var(--ok); }
+.azioni-riga { display: flex; gap: 4px; } .azioni-riga button { padding: .15em .55em; font-size: .78rem; }
+
+/* riepilogo mensile di Casa */
+.riga-riepilogo { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 6px; align-items: center; padding: 10px 0; font-variant-numeric: tabular-nums; }
+.riga-riepilogo > :not(:first-child) { text-align: right; }
+.riga-riepilogo.intestazione { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); padding: 2px 0 4px; border-bottom: 1px solid var(--bordo); }
+.riepilogo details { border-bottom: 1px solid var(--griglia); }
+.riepilogo summary { list-style: none; } .riepilogo summary::-webkit-details-marker { display: none; }
+.riepilogo summary span:first-child::before { content: "›"; display: inline-block; width: 1em; color: var(--tenue); transition: transform .15s; }
+.riepilogo details[open] summary span:first-child::before { transform: rotate(90deg); }
+.dettaglio-mese h3 { font-size: .85rem; color: var(--tenue); margin: .2em 0; }
+@media (max-width: 420px) { .riga-riepilogo { grid-template-columns: 1.3fr .9fr .9fr 1fr; font-size: .88rem; } }
+.movimenti li.apribile { cursor: pointer; }
+.movimenti .azioni-riga { display: none; } .movimenti li.aperta .azioni-riga { display: flex; }
+.movimenti li.aperta { background: var(--morbido); margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+.blocco-movimenti > h3 { margin-top: .2em; }

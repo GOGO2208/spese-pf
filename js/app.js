@@ -105,7 +105,9 @@ const LISTE = {
 };
 function lista(st, sezione, tipo) {
   const db = (st.dati.categorie || []).filter(c => c.sezione === sezione && c.tipo === tipo).sort((a, b) => a.ordine - b.ordine).map(c => c.nome);
-  return db.length ? db : (sezione === 'casa' ? LISTE.casa : LISTE[tipo]);
+  if (db.length) return db;
+  if (sezione === 'casa') return LISTE.casa;
+  return sezione === 'personali' && tipo === 'uscita' ? LISTE.uscita.slice(0, -1).concat('Investimenti', 'Varie') : LISTE[tipo];
 }
 const TABELLA = { personali: 'movimenti_personali', altre: 'altre_spese', casa: 'spese_casa' };
 const numeroInCampo = n => n == null ? '' : String(n).replace('.', ',');
@@ -247,7 +249,17 @@ function badgeSoglia(st, riga, storico) {
   if (previsto == null || !fuoriSoglia(previsto, riga.importo)) return null;
   return h('span', { class: 'badge allarme', title: 'Previsto ' + formatEuro(previsto) }, '+' + Math.round((riga.importo / previsto - 1) * 100) + '% rispetto al previsto');
 }
+// icona per categoria o voce (come nelle app delle banche): un'emoji dentro un cerchio
+const ICONE = { Spesa: '🛒', Ristorante: '🍽️', Lavoro: '💼', Svago: '🎟️', Sport: '🏃', Abbigliamento: '👕', 'Cura personale': '💈', Salute: '💊', Regalo: '🎁',
+  Vacanza: '✈️', Auto: '🚗', Trasporto: '🚆', 'Abbonamenti e telefono': '📱', Tasse: '🧾', 'Versamento casa': '🏦', Casa: '🏠', Varie: '📦',
+  Stipendio: '💶', Rimborso: '↩️', Interessi: '📈', Disinvestimenti: '📤', Investimenti: '📥', Altro: '•',
+  Mutuo: '🏦', Condominio: '🏢', Luce: '💡', Internet: '📶', 'Polizza casa': '🛡️', TARI: '🗑️', Arredamento: '🛋️', Elettrodomestici: '🔌',
+  Manutenzione: '🔧', Lavori: '🧱', 'Notaio e imposte': '📜' };
+const icona = nome => h('span', { class: 'icona', 'aria-hidden': 'true' }, ICONE[nome] || (nome || '?').slice(0, 1).toUpperCase());
+const NOMI_MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const nomeMese = k => NOMI_MESI[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4);
 // opz.sezione: se c'è, le righe modificabili (opz.modificabile(m) → true) hanno Modifica ed Elimina
+// righe raggruppate per mese (intestazione con il totale delle uscite del mese), le più recenti in alto
 function elencoMovimenti(c, st, righe, opz) {
   opz = opz || {};
   const tutte = righe.slice().sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : 0);
@@ -260,70 +272,153 @@ function elencoMovimenti(c, st, righe, opz) {
     if (!window.confirm('Eliminare ' + formatEuro(m.importo) + ' del ' + formatData(m.data) + '?')) return;
     try { await st.api.elimina(TABELLA[opz.sezione], m.id); await aggiorna(st); } catch (e) { mostraErrore(st, e); }
   };
+  const totMese = {};
+  tutte.forEach(m => { const k = meseDi(m.data); totMese[k] = (totMese[k] || 0) + ((m.tipo || 'uscita') === 'uscita' && !diPatrimonio(m) ? cent(m.importo) : 0); });
   function riempi() {
     ul.replaceChildren();
-    if (!tutte.length) ul.append(h('li', { class: 'tenue' }, 'Nessun movimento.'));
-    tutte.slice(0, quante).forEach(m => ul.append(h('li', { 'data-id': m.id },
-      h('span', null, h('strong', null, m.categoria || m.voce || ''), ' ',
-        h('span', { class: 'tenue' }, formatData(m.data) + (m.nota ? ' · ' + m.nota : '') + (opz.chi && m.inserita_da ? ' · ' + nomeRuolo(m.inserita_da, st) : ''))),
-      h('span', null, badgeSoglia(st, m, righe), ' ', h('span', { class: 'importo' }, (m.tipo === 'entrata' ? '+' : '') + formatEuro(m.importo)),
-        modificabile(m) ? [' ', h('button', { class: 'piccolo', 'data-azione': 'modifica-mov', onclick: () => apri(m) }, 'Modifica'),
-          ' ', h('button', { class: 'piccolo', 'data-azione': 'elimina-mov', onclick: () => elimina(m) }, 'Elimina')] : null))));
+    if (!tutte.length) ul.append(h('li', { class: 'tenue vuoto' }, 'Nessun movimento.'));
+    let mese = null;
+    tutte.slice(0, quante).forEach(m => {
+      if (meseDi(m.data) !== mese) {
+        mese = meseDi(m.data);
+        ul.append(h('li', { class: 'intestazione-mese' }, h('span', null, nomeMese(mese)), h('span', null, formatEuro(euro(totMese[mese])))));
+      }
+      const nome = m.categoria || m.voce || '', titolo = m.nota || nome;
+      const li = h('li', { 'data-id': m.id, class: [m.tipo === 'entrata' ? 'entrata' : '', modificabile(m) ? 'apribile' : ''].join(' ').trim() || null },
+        icona(nome),
+        h('span', { class: 'testo' }, h('strong', null, titolo),
+          h('span', { class: 'tenue' }, (m.nota ? nome + ' · ' : '') + formatData(m.data) + (opz.chi && m.inserita_da ? ' · ' + nomeRuolo(m.inserita_da, st) : ''))),
+        h('span', { class: 'destra' }, badgeSoglia(st, m, righe), h('span', { class: 'importo' }, (m.tipo === 'entrata' ? '+' : '') + formatEuro(m.importo)),
+          modificabile(m) ? h('span', { class: 'azioni-riga' }, h('button', { class: 'piccolo', 'data-azione': 'modifica-mov', onclick: () => apri(m) }, 'Modifica'),
+            h('button', { class: 'piccolo', 'data-azione': 'elimina-mov', onclick: () => elimina(m) }, 'Elimina')) : null));
+      // un tocco sulla riga mostra Modifica ed Elimina (nascosti per non affollare l'elenco)
+      if (modificabile(m)) li.addEventListener('click', e => { if (!e.target.closest('button')) li.classList.toggle('aperta'); });
+      ul.append(li);
+    });
     altro.hidden = tutte.length <= quante;
   }
   altro.addEventListener('click', () => { quante += 100; riempi(); });
   riempi();
-  c.append(h('h3', null, opz.titolo || 'Movimenti'), ul, altro);
+  const parti = [h('h3', null, opz.titolo || 'Movimenti'), ul, altro];
+  c.append(opz.dentro ? h('div', { class: 'blocco-movimenti' }, parti) : h('section', { class: 'scheda-box blocco-movimenti' }, parti));   // dentro: già in un riquadro
 }
 const nomeRuolo = (r, st) => (st && st.nomi && st.nomi[r]) || (r === 'titolare' ? 'Titolare' : r === 'partner' ? 'Partner' : r || '');
 
 // ---------- filtri (dal/al non si ricordano: ogni apertura parte dal mese corrente)
 const primoDelMese = d => d.slice(0, 8) + '01';
 function statoFiltri(st, chiave, base) {
-  return Object.assign({ dal: primoDelMese(st.oggi), al: st.oggi, categoria: '', banca: '', testo: '', casa: '', straordinari: false }, base || {}, leggiLS('filtro:' + chiave) || {});
+  const f = Object.assign({ dal: primoDelMese(st.oggi), al: st.oggi, categorie: [], banca: '', testo: '', casa: '', straordinari: false }, base || {}, leggiLS('filtro:' + chiave) || {});
+  if (!Array.isArray(f.categorie)) f.categorie = [];
+  if (f.categoria) { if (!f.categorie.length) f.categorie = [f.categoria]; } delete f.categoria;   // filtri salvati prima della scelta multipla
+  return f;
+}
+// scelta di più categorie: nessuna spuntata = tutte. cambia(elenco) a ogni spunta
+function sceltaCategorie(lista, scelte, cambia, etichetta) {
+  const sel = new Set((scelte || []).filter(c => lista.includes(c)));
+  const riassunto = h('span', { class: 'riassunto' });
+  const scrivi = () => { riassunto.textContent = !sel.size ? 'tutte' : sel.size === 1 ? [...sel][0] : sel.size + ' scelte'; };
+  const caselle = lista.map(c => h('label', { class: 'riga' }, h('input', { type: 'checkbox', 'data-categoria': c, checked: sel.has(c),
+    onchange: e => { if (e.target.checked) sel.add(c); else sel.delete(c); scrivi(); cambia([...sel]); } }), c));
+  const tutte = h('button', { type: 'button', class: 'piccolo', 'data-azione': 'categorie-tutte',
+    onclick: () => { sel.clear(); caselle.forEach(l => { l.querySelector('input').checked = false; }); scrivi(); cambia([]); } }, 'Mostra tutte');
+  scrivi();
+  return h('details', { class: 'scelta-categorie', 'data-filtro': 'categorie' },
+    h('summary', null, (etichetta || 'Categorie') + ': ', riassunto), h('div', { class: 'caselle' }, caselle), tutte);
 }
 function barraFiltri(st, chiave, f, campi, ridisegna) {
   const salva = () => { const { dal, al, ...resto } = f; scriviLS('filtro:' + chiave, resto); };
   const cambia = (k, v) => { f[k] = v; salva(); ridisegna(); };
   const ctrl = (k, el) => { el.setAttribute('data-filtro', k); const ev = () => cambia(k, el.type === 'checkbox' ? el.checked : el.value);
     el.addEventListener('change', ev); if (k === 'testo') el.addEventListener('input', ev); return el; };
-  const periodo = (nome, dal) => h('button', { type: 'button', class: 'piccolo', 'data-periodo': nome, onclick: () => { f.dal = dal; f.al = st.oggi; ridisegna(true); } }, nome);
   const anno = st.oggi.slice(0, 4);
-  const box = h('section', { class: 'scheda-box' },
-    h('div', { class: 'interruttore' }, periodo('Mese', primoDelMese(st.oggi)), periodo('Anno', anno + '-01-01'),
-      periodo('12 mesi', spostaMese(meseDi(st.oggi), -11) + '-01'), periodo('Tutto', '2000-01-01')),
-    h('div', { class: 'filtri' },
-      h('div', null, h('label', null, 'Dal'), ctrl('dal', h('input', { type: 'date', value: f.dal }))),
-      h('div', null, h('label', null, 'Al'), ctrl('al', h('input', { type: 'date', value: f.al }))),
-      campi.categorie ? h('div', null, h('label', null, 'Categoria'), ctrl('categoria', h('select', null, h('option', { value: '' }, 'Tutte'), opzioni(campi.categorie, f.categoria)))) : null,
-      campi.banche ? h('div', null, h('label', null, 'Banca'), ctrl('banca', h('select', null, h('option', { value: '' }, 'Tutte'), opzioni(LISTE.banche, f.banca)))) : null,
-      h('div', null, h('label', null, 'Cerca nelle note'), ctrl('testo', h('input', { value: f.testo, autocomplete: 'off' }))),
-      campi.casa ? h('div', null, h('label', null, 'Spese di casa'), ctrl('casa', h('select', null,
-        h('option', { value: '', selected: f.casa === '' }, 'Tutte'), h('option', { value: 'si', selected: f.casa === 'si' }, 'Solo casa'), h('option', { value: 'no', selected: f.casa === 'no' }, 'Escludi casa')))) : null,
-      h('label', { class: 'riga' }, ctrl('straordinari', h('input', { type: 'checkbox', checked: f.straordinari })), 'Includi straordinari')));
-  return box;
+  const periodi = [['Mese', primoDelMese(st.oggi)], ['Anno', anno + '-01-01'], ['12 mesi', spostaMese(meseDi(st.oggi), -11) + '-01'], ['Tutto', '2000-01-01']];
+  const periodo = ([nome, dal]) => h('button', { type: 'button', class: 'piccolo' + (f.dal === dal && f.al === st.oggi ? ' attiva' : ''), 'data-periodo': nome,
+    onclick: () => { f.dal = dal; f.al = st.oggi; ridisegna(true); } }, nome);
+  const altri = [f.banca, f.testo, f.casa, f.straordinari].filter(Boolean).length;
+  return h('section', { class: 'scheda-box barra-filtri' },
+    h('div', { class: 'interruttore pillole' }, periodi.map(periodo)),
+    h('div', { class: 'tenue intervallo' }, f.dal <= '2000-01-01' ? 'Tutti i movimenti fino al ' + formatData(f.al) : 'Dal ' + formatData(f.dal) + ' al ' + formatData(f.al)),
+    campi.categorie ? sceltaCategorie(campi.categorie, f.categorie, v => cambia('categorie', v)) : null,
+    h('details', { class: 'altri-filtri' }, h('summary', null, 'Altri filtri' + (altri ? ' (' + altri + ' attivi)' : '')),
+      h('div', { class: 'filtri' },
+        h('div', null, h('label', null, 'Dal'), ctrl('dal', h('input', { type: 'date', value: f.dal }))),
+        h('div', null, h('label', null, 'Al'), ctrl('al', h('input', { type: 'date', value: f.al }))),
+        campi.banche ? h('div', null, h('label', null, 'Banca'), ctrl('banca', h('select', null, h('option', { value: '' }, 'Tutte'), opzioni(LISTE.banche, f.banca)))) : null,
+        h('div', null, h('label', null, 'Cerca nelle note'), ctrl('testo', h('input', { value: f.testo, autocomplete: 'off' }))),
+        campi.casa ? h('div', null, h('label', null, 'Spese di casa'), ctrl('casa', h('select', null,
+          h('option', { value: '', selected: f.casa === '' }, 'Tutte'), h('option', { value: 'si', selected: f.casa === 'si' }, 'Solo casa'), h('option', { value: 'no', selected: f.casa === 'no' }, 'Escludi casa')))) : null,
+        h('label', { class: 'riga' }, ctrl('straordinari', h('input', { type: 'checkbox', checked: f.straordinari })), 'Includi straordinari'))));
 }
-const filtroCalc = (f, conDate) => ({ dal: conDate ? f.dal : null, al: conDate ? f.al : null, categorie: f.categoria ? [f.categoria] : [], banche: f.banca ? [f.banca] : [],
+const filtroCalc = (f, conDate) => ({ dal: conDate ? f.dal : null, al: conDate ? f.al : null, categorie: f.categorie || [], banche: f.banca ? [f.banca] : [],
   testo: f.testo, casa: f.casa === 'si' ? true : f.casa === 'no' ? false : null, straordinari: f.straordinari });
 const totale = (mov, tipo) => euro(mov.filter(m => (m.tipo || 'uscita') === tipo).reduce((a, m) => a + cent(m.importo), 0));
-const boxRiquadro = (nome, etichetta, valore, nota) => h('div', { class: 'riquadro', 'data-riquadro': nome },
+const boxRiquadro = (nome, etichetta, valore, nota, stato) => h('div', { class: 'riquadro' + (stato ? ' ' + stato : ''), 'data-riquadro': nome },
   h('div', { class: 'etichetta' }, etichetta), h('div', { class: 'valore' }, valore), nota ? h('div', { class: 'tenue' }, nota) : null);
+// numero principale della pagina, grande, in testa (come il saldo nelle app delle banche)
+const boxHero = (nome, etichetta, valore, nota, extra) => h('section', { class: 'hero', 'data-riquadro': nome },
+  h('div', { class: 'etichetta' }, etichetta), h('div', { class: 'valore' }, valore), nota ? h('div', { class: 'nota' }, nota) : null, extra || null);
 const graficoBox = (titolo, svg) => h('section', { class: 'scheda-box' }, h('h3', null, titolo), h('div', { class: 'grafico' }, svg));
+// barra pagato / previsto del mese
+const barraAvanzamento = (fatto, tot) => h('div', { class: 'avanzamento', role: 'img', 'aria-label': 'Pagato ' + formatEuro(fatto) + ' su ' + formatEuro(tot) },
+  h('span', { style: 'width:' + Math.min(100, tot > 0 ? Math.round(fatto / tot * 100) : 0) + '%' }));
+// riepilogo mese per mese (tabella che si apre: un tocco su un mese mostra le sue spese)
+function riepilogoMensile(st, righe, mesi, meseCorrente, daPagare) {
+  const box = h('section', { class: 'scheda-box riepilogo' }, h('h3', null, 'Riepilogo mensile'),
+    h('div', { class: 'riga-riepilogo intestazione', 'aria-hidden': 'true' }, h('span', null, 'Mese'), h('span', null, 'Ricorrenti'), h('span', null, 'Extra'), h('span', null, 'Totale')));
+  mesi.forEach(k => {
+    const g = righe.filter(m => meseDi(m.data) === k);
+    const ric = totale(g.filter(m => m.tipo_spesa === 'ricorrente'), 'uscita'), ext = totale(g.filter(m => m.tipo_spesa !== 'ricorrente'), 'uscita');
+    const corpo = h('div', { class: 'dettaglio-mese' });
+    const det = h('details', { 'data-mese': k },
+      h('summary', { class: 'riga-riepilogo' }, h('span', null, nomeMese(k)), h('span', null, formatEuro(ric)), h('span', null, formatEuro(ext)),
+        h('strong', null, formatEuro(euro(cent(ric) + cent(ext))))),
+      k === meseCorrente && daPagare > 0 ? h('p', { class: 'tenue' }, 'Ancora da pagare questo mese: ' + formatEuro(daPagare)) : null, corpo);
+    det.addEventListener('toggle', () => { if (det.open && !corpo.childNodes.length) elencoMovimenti(corpo, st, g, { dentro: true, titolo: g.length + (g.length === 1 ? ' spesa' : ' spese') }); });
+    box.append(det);
+  });
+  return box;
+}
+// barre per categoria: un tocco su una categoria apre sotto l'elenco delle sue spese, un secondo tocco lo chiude
+function graficoCategorie(titolo, st, mov) {
+  const uscite = mov.filter(m => m.tipo === 'uscita'), dett = h('div', { class: 'dettaglio-categoria' });
+  let aperta = null, svg;
+  const scegli = d => {
+    aperta = aperta === d.etichetta ? null : d.etichetta;
+    svg.querySelectorAll('.cliccabile').forEach(g => g.classList.toggle('scelta', g.getAttribute('data-voce') === aperta));
+    dett.replaceChildren();
+    if (aperta == null) return;
+    const righe = uscite.filter(m => m.categoria === aperta);
+    elencoMovimenti(dett, st, righe, { dentro: true, max: 20, titolo: aperta + ' · ' + righe.length + (righe.length === 1 ? ' spesa' : ' spese') + ' · ' + formatEuro(totale(righe, 'uscita')) });
+    dett.append(h('button', { class: 'piccolo', 'data-azione': 'chiudi-categoria', onclick: () => scegli({ etichetta: aperta }) }, 'Chiudi'));
+  };
+  const dati = perCategoria(uscite).map(x => ({ etichetta: x.categoria, valore: x.totale }));
+  svg = barreOrizzontali(dati, { scegli });
+  return h('section', { class: 'scheda-box' }, h('h3', null, titolo),
+    dati.length ? h('p', { class: 'tenue' }, 'Tocca una categoria per vedere le spese.') : null, h('div', { class: 'grafico' }, svg), dett);
+}
 const percentuale = x => x == null ? '—' : (x * 100).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + '%';
 
 function risultatiPersonali(ris, st, tutti, f) {
   const mov = filtra(tutti, filtroCalc(f, true)), senzaDate = filtra(tutti, filtroCalc(f, false));
-  const speso = totale(mov, 'uscita'), entrato = totale(mov, 'entrata'), risparmio = euro(cent(entrato) - cent(speso));
-  const fine = meseDi(f.al), media = riepilogoMese(senzaDate, fine).mediaSpeso12;
-  ris.append(h('div', { class: 'riquadri' },
-    boxRiquadro('speso', 'Speso', formatEuro(speso), media != null ? 'media 12 mesi: ' + formatEuro(media) : null),
-    boxRiquadro('entrato', 'Entrato', formatEuro(entrato)),
-    boxRiquadro('risparmio', 'Risparmio', formatEuro(risparmio)),
-    boxRiquadro('tasso', 'Tasso di risparmio', percentuale(entrato ? risparmio / entrato : null))));
-  ris.append(graficoBox('Spese per categoria', barreOrizzontali(perCategoria(mov).map(x => ({ etichetta: x.categoria, valore: x.totale })))));
-  const primo = senzaDate.reduce((a, m) => m.data < a ? m.data : a, f.al), inizio = [meseDi(primo), spostaMese(fine, -35)].sort()[1];
-  ris.append(graficoBox('Entrate e uscite per mese', senzaDate.length ? linee(serieMensile(senzaDate, inizio, fine).map(x => ({ mese: x.mese, serie: { Uscite: x.uscite, Entrate: x.entrate } }))) : barreOrizzontali([])));
-  ris.append(graficoBox('Categorie per mese (ultimi 12)', mappaCalore(calore(senzaDate, spostaMese(fine, -11), fine))));
+  // oro e investimenti (Disinvestimenti / Investimenti) restano nell'elenco ma non contano come entrate o spese
+  const conti = mov.filter(m => !diPatrimonio(m)), contiSenzaDate = senzaDate.filter(m => !diPatrimonio(m)), patr = mov.filter(diPatrimonio);
+  const speso = totale(conti, 'uscita'), entrato = totale(conti, 'entrata'), risparmio = euro(cent(entrato) - cent(speso));
+  const venduto = totale(patr, 'entrata'), comprato = totale(patr, 'uscita');
+  const fine = meseDi(f.al), media = riepilogoMese(contiSenzaDate, fine).mediaSpeso12;
+  ris.append(boxHero('speso', 'Speso nel periodo', formatEuro(speso), media != null ? 'Media mensile degli ultimi 12 mesi: ' + formatEuro(media) : null),
+    h('div', { class: 'riquadri' },
+      boxRiquadro('entrato', 'Entrate', formatEuro(entrato)),
+      boxRiquadro('risparmio', 'Risparmio', formatEuro(risparmio), null, risparmio < 0 ? 'negativo' : null),
+      boxRiquadro('tasso', 'Tasso di risparmio', percentuale(entrato ? risparmio / entrato : null)),
+      venduto || comprato ? boxRiquadro('patrimonio', 'Oro e investimenti', venduto ? 'venduti ' + formatEuro(venduto) : 'comprati ' + formatEuro(comprato),
+        (venduto && comprato ? 'comprati ' + formatEuro(comprato) + ' · ' : '') + 'non contano come entrate o spese') : null));
+  ris.append(graficoCategorie('Spese per categoria', st, conti));
+  // ultimi 12 mesi fino alla data "al" (non prima del primo movimento): colonne entrate/uscite affiancate per mese
+  const primo = contiSenzaDate.reduce((a, m) => m.data < a ? m.data : a, f.al), inizio = [meseDi(primo), spostaMese(fine, -11)].sort()[1];
+  const serie = serieMensile(contiSenzaDate, inizio, fine);
+  ris.append(h('section', { class: 'scheda-box' }, h('h3', null, 'Entrate e uscite, mese per mese'),
+    h('p', { class: 'tenue' }, (f.straordinari ? 'Compresi i movimenti straordinari' : 'Esclusi i movimenti straordinari') + '; oro e investimenti sono sempre esclusi.'),
+    h('div', { class: 'grafico' }, contiSenzaDate.length ? barreAffiancate(serie.map(x => ({ etichetta: meseBreve(x.mese), parti: { Entrate: x.entrate, Uscite: x.uscite } })), ['Entrate', 'Uscite']) : barreOrizzontali([]))));
   elencoMovimenti(ris, st, mov, { sezione: 'personali', max: 100 });
 }
 
@@ -347,7 +442,7 @@ const VISTE = {
     const tutti = st.dati.movimenti_personali, f = st.filtriPersonali = st.filtriPersonali || statoFiltri(st, 'personali');
     const ris = h('div');
     const ridisegna = rifai => { if (rifai) return disegna(st); ris.replaceChildren(); risultatiPersonali(ris, st, tutti, f); };
-    const cats = [...new Set(LISTE.uscita.concat(LISTE.entrata, tutti.map(m => m.categoria)))];
+    const cats = [...new Set(lista(st, 'personali', 'uscita').concat(lista(st, 'personali', 'entrata'), tutti.map(m => m.categoria)))];
     c.append(barraFiltri(st, 'personali', f, { categorie: cats, banche: true, casa: true }, ridisegna), ris);
     ridisegna();
     pulsantePiu(c, 'personali', st);
@@ -361,8 +456,8 @@ const VISTE = {
       ris.replaceChildren();
       const mov = filtra(tutti, filtroCalc(f, true)), per = {};
       mov.forEach(m => { per[m.inserita_da] = (per[m.inserita_da] || 0) + cent(m.importo); });
-      ris.append(h('div', { class: 'riquadri' }, boxRiquadro('totale', 'Totale nel periodo', formatEuro(totale(mov, 'uscita')), mov.length + ' spese')),
-        graficoBox('Per categoria', barreOrizzontali(perCategoria(mov.map(m => Object.assign({ tipo: 'uscita' }, m))).map(x => ({ etichetta: x.categoria, valore: x.totale })))),
+      ris.append(boxHero('totale', 'Totale nel periodo', formatEuro(totale(mov, 'uscita')), mov.length + (mov.length === 1 ? ' spesa' : ' spese')),
+        graficoCategorie('Per categoria', st, mov.map(m => Object.assign({ tipo: 'uscita' }, m))),
         graficoBox('Per persona', barreOrizzontali(Object.keys(per).sort().map(k => ({ etichetta: nomeRuolo(k, st), valore: euro(per[k]) })))));
       elencoMovimenti(ris, st, mov, { sezione: 'altre', chi: true });
     };
@@ -373,26 +468,43 @@ const VISTE = {
   casa(c, st) {
     c.append(h('h2', null, 'Casa'));
     boxDaConfermare(c, st, 'casa');
-    const righe = filtra(st.dati.casa_tutte.map(m => Object.assign({ tipo: 'uscita', categoria: m.voce }, m)), {});
-    const mese = meseDi(st.oggi), anno = st.oggi.slice(0, 4);
-    const delMese = righe.filter(m => meseDi(m.data) === mese), dellAnno = righe.filter(m => m.data.slice(0, 4) === anno);
+    const tutte = filtra(st.dati.casa_tutte.map(m => Object.assign({ tipo: 'uscita', categoria: m.voce }, m)), {});
+    const fc = st.filtriCasa = st.filtriCasa || statoFiltri(st, 'casa');
+    const voci = [...new Set(lista(st, 'casa', 'uscita').concat(tutte.map(m => m.categoria)))];
+    const mese = meseDi(st.oggi), anno = st.oggi.slice(0, 4), [ya, ma] = mese.split('-').map(Number);
     const ric = (st.dati.ricorrenti || []).filter(r => (r.dove === 'casa' || r.casa) && (!r.fine || r.fine >= st.oggi));
     const fisso = euro(ric.filter(r => r.certezza === 'certa' && r.frequenza === 'mensile').reduce((a, r) => a + cent(importoAl(r, st.oggi) || 0), 0));
-    c.append(h('div', { class: 'riquadri' },
-      boxRiquadro('mese', 'Questo mese', formatEuro(totale(delMese, 'uscita')), delMese.length + ' spese'),
-      boxRiquadro('anno', 'Dall\'inizio dell\'anno', formatEuro(totale(dellAnno, 'uscita'))),
-      boxRiquadro('fisso', 'Costo fisso mensile', formatEuro(fisso), 'ricorrenti certe mensili'),
-      boxRiquadro('mutuo', 'Mutuo', formatEuro(MUTUO.rata), 'di cui ' + formatEuro(MUTUO.incasso) + ' di incasso · residuo stimato ' + formatEuro(residuoMutuo(st.oggi)) +
-        ' · ' + mesiAlVariabile(st.oggi) + ' mesi al tasso variabile')));
-    const mesi = mesiTra(spostaMese(mese, -11), mese);
-    c.append(graficoBox('Ricorrenti ed extra, ultimi 12 mesi', barreImpilate(mesi.map(k => {
-      const g = righe.filter(m => meseDi(m.data) === k);
-      return { etichetta: meseBreve(k), parti: { Ricorrenti: totale(g.filter(m => m.tipo_spesa === 'ricorrente'), 'uscita'), Extra: totale(g.filter(m => m.tipo_spesa !== 'ricorrente'), 'uscita') } };
-    }), ['Ricorrenti', 'Extra'])),
-      graficoBox('Per voce, ' + anno, barreOrizzontali(perCategoria(dellAnno).map(x => ({ etichetta: x.categoria, valore: x.totale })))));
-    const prossime = scadenzario(ric, st.dati.contratti || [], st.dati.casa_tutte, st.oggi, 60);
-    c.append(h('section', { class: 'scheda-box' }, h('h3', null, 'Prossime scadenze (60 giorni)'), elencoScadenze(prossime)));
-    elencoMovimenti(c, st, righe, { sezione: 'casa', modificabile: m => m.origine !== 'titolare', titolo: 'Spese di casa' });
+    const ris = h('div');
+    // il filtro per voce vale per le spese (pagato, riepilogo, grafici, elenco); costo fisso, mutuo e scadenze restano interi
+    const ridisegna = () => {
+      ris.replaceChildren();
+      const scelte = fc.categorie || [], conVoce = v => !scelte.length || scelte.includes(v || 'Altro');
+      const righe = filtra(tutte, { categorie: scelte });
+      const delMese = righe.filter(m => meseDi(m.data) === mese), dellAnno = righe.filter(m => m.data.slice(0, 4) === anno);
+      // ancora da pagare nel mese: ricorrenti del mese non confermate (anche quelle già scadute), importo stimato per le bollette
+      const daPagare = futureOccorrenze(ric.filter(r => conVoce(r.voce)), st.dati.casa_tutte, mese + '-01', dataClamp(ya, ma, 31));
+      const totDaPagare = euro(daPagare.reduce((a, o) => a + cent(o.importo || 0), 0));
+      ris.append(boxHero('mese', 'Pagato a ' + nomeMese(mese), formatEuro(totale(delMese, 'uscita')),
+        delMese.length + (delMese.length === 1 ? ' spesa' : ' spese') + (daPagare.length ? ' · ancora da pagare: ' + formatEuro(totDaPagare) + ' (' + daPagare.map(o => o.nome).join(', ') + ')' : ''),
+        totDaPagare > 0 ? barraAvanzamento(totale(delMese, 'uscita'), euro(cent(totale(delMese, 'uscita')) + cent(totDaPagare))) : null),
+        h('div', { class: 'riquadri' },
+          boxRiquadro('anno', 'Dall\'inizio dell\'anno', formatEuro(totale(dellAnno, 'uscita'))),
+          boxRiquadro('fisso', 'Costo fisso mensile', formatEuro(fisso), 'ricorrenti certe mensili'),
+          boxRiquadro('mutuo', 'Rata mutuo', formatEuro(MUTUO.rata), 'incasso ' + formatEuro(MUTUO.incasso) + ' · debito residuo ' + formatEuro(Math.round(residuoMutuo(st.oggi))) +
+            ' · variabile tra ' + mesiAlVariabile(st.oggi) + ' mesi')));
+      const primo = righe.reduce((a, m) => m.data < a ? m.data : a, st.oggi), mesi = mesiTra([meseDi(primo), spostaMese(mese, -11)].sort()[1], mese);
+      ris.append(graficoBox('Ricorrenti ed extra, mese per mese', barreImpilate(mesi.map(k => {
+        const g = righe.filter(m => meseDi(m.data) === k);
+        return { etichetta: meseBreve(k), parti: { Ricorrenti: totale(g.filter(m => m.tipo_spesa === 'ricorrente'), 'uscita'), Extra: totale(g.filter(m => m.tipo_spesa !== 'ricorrente'), 'uscita') } };
+      }), ['Ricorrenti', 'Extra'])),
+        riepilogoMensile(st, righe, mesi.slice().reverse(), mese, totDaPagare),
+        graficoCategorie('Per voce, ' + anno, st, dellAnno));
+      const prossime = scadenzario(ric, st.dati.contratti || [], st.dati.casa_tutte, st.oggi, 60);
+      ris.append(h('section', { class: 'scheda-box' }, h('h3', null, 'Prossime scadenze (60 giorni)'), elencoScadenze(prossime)));
+      elencoMovimenti(ris, st, righe, { sezione: 'casa', modificabile: m => m.origine === 'casa', titolo: 'Tutte le spese di casa' });
+    };
+    c.append(h('section', { class: 'scheda-box' }, sceltaCategorie(voci, fc.categorie, v => { fc.categorie = v; scriviLS('filtro:casa', { categorie: v }); ridisegna(); }, 'Voci')), ris);
+    ridisegna();
     pulsantePiu(c, 'casa', st);
   },
   scadenzario(c, st) {

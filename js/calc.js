@@ -156,7 +156,7 @@ function previsione12Mesi(ricorrenti, movimenti, oggi) {
 
 // ---------- mutuo (180.000 €, 15 anni; 10 anni fisso 2,85%, poi Euribor 3M + 1,10%)
 const MUTUO = { capitale: 180000, mesi: 180, tassoFisso: 0.0285, mesiFisso: 120, spread: 0.011, euriborStimato: 0.026,
-  rata: 1237.86, incasso: 2.50, primaRata: '2026-07', primaRataImporto: 1308.13, giornoRata: 28 };
+  rata: 1237.86, incasso: 2.50, primaRata: '2026-07', primaRataImporto: 1308.13, giornoRata: 1 };
 function ratePagate(oggi) {
   if (meseDi(oggi) < MUTUO.primaRata) return 0;
   return Math.min(MUTUO.mesi, mesiTra(MUTUO.primaRata, meseDi(oggi)).filter(k => {
@@ -182,3 +182,8 @@ function calore(mov, dal, al) {
   const valori = categorie.map(c => mesi.map(k => somma(usc.filter(m => m.categoria === c && meseDi(m.data) === k), 'uscita')));
   return { mesi, categorie, valori };
 }
+
+// ---------- movimenti di patrimonio: vendere o comprare oro e investimenti non è guadagnare o spendere
+// (esclusi da entrate, spese, risparmio e grafici; mostrati a parte)
+const PATRIMONIO = { entrata: ['Disinvestimenti'], uscita: ['Investimenti'] };
+const diPatrimonio = m => (PATRIMONIO[m.tipo || 'uscita'] || []).includes(m.categoria);
