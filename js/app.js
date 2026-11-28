@@ -100,7 +100,7 @@ function mostraErrore(st, e) {
 const LISTE = {
   uscita: ['Spesa', 'Ristorante', 'Lavoro', 'Svago', 'Sport', 'Abbigliamento', 'Cura personale', 'Salute', 'Regalo', 'Vacanza', 'Auto', 'Trasporto', 'Abbonamenti e telefono', 'Tasse', 'Versamento casa', 'Casa', 'Varie'],
   entrata: ['Stipendio', 'Rimborso', 'Interessi', 'Disinvestimenti', 'Altro'],
-  casa: ['Mutuo', 'Condominio', 'Luce', 'Internet', 'Polizza casa', 'TARI', 'Arredamento', 'Elettrodomestici', 'Manutenzione', 'Lavori', 'Notaio e imposte', 'Altro'],
+  casa: ['Mutuo', 'Condominio', 'Luce', 'Internet', 'Polizza casa', 'TARI', 'Pulizie', 'Arredamento', 'Elettrodomestici', 'Manutenzione', 'Lavori', 'Notaio e imposte', 'Altro'],
   banche: ['ISP', 'BBVA', 'Revolut', 'Paypal', 'Contanti', 'Altro']
 };
 function lista(st, sezione, tipo) {
@@ -207,7 +207,7 @@ function previstoPer(r, storico, data) {
   return r.certezza === 'stimata' ? stimaImporto(r, storico).importo : importoAl(r, data);
 }
 // nota chiara per la spesa confermata: "Rata condominio novembre 2026", "Prima rata condominio", "Bolletta luce novembre 2026", "<nome della polizza> 2027"
-const PREFISSI_NOTA = { Mutuo: 'Rata mutuo', Condominio: 'Rata condominio', Luce: 'Bolletta luce', Internet: 'Internet', TARI: 'TARI' };
+const PREFISSI_NOTA = { Mutuo: 'Rata mutuo', Condominio: 'Rata condominio', Luce: 'Bolletta luce', Internet: 'Internet', TARI: 'TARI', Pulizie: 'Pulizie' };
 function notaConferma(r, data) {
   if (r.frequenza === 'annuale') return r.nome + ' ' + data.slice(0, 4);
   const pref = PREFISSI_NOTA[r.voce] || r.nome;
@@ -263,7 +263,7 @@ const ICONE = { Spesa: '🛒', Ristorante: '🍽️', Lavoro: '💼', Svago: '�
   Vacanza: '✈️', Auto: '🚗', Trasporto: '🚆', 'Abbonamenti e telefono': '📱', Tasse: '🧾', 'Versamento casa': '🏦', Casa: '🏠', Varie: '📦',
   Stipendio: '💶', Rimborso: '↩️', Interessi: '📈', Disinvestimenti: '📤', Investimenti: '📥', Altro: '•',
   Mutuo: '🏦', Condominio: '🏢', Luce: '💡', Internet: '📶', 'Polizza casa': '🛡️', TARI: '🗑️', Arredamento: '🛋️', Elettrodomestici: '🔌',
-  Manutenzione: '🔧', Lavori: '🧱', 'Notaio e imposte': '📜' };
+  Manutenzione: '🔧', Pulizie: '🧹', Lavori: '🧱', 'Notaio e imposte': '📜' };
 const icona = nome => h('span', { class: 'icona', 'aria-hidden': 'true' }, ICONE[nome] || (nome || '?').slice(0, 1).toUpperCase());
 const NOMI_MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 const nomeMese = k => NOMI_MESI[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4);
