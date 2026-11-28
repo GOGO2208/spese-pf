@@ -216,7 +216,8 @@ function boxDaConfermare(c, st, sezione) {
   const ric = ricorrentiDi(st, sezione), mov = movimentiDi(st, sezione);
   const occ = daConfermare(ric, mov, st.oggi);
   if (!occ.length) return;
-  const box = h('section', { class: 'scheda-box da-confermare' }, h('h3', null, 'Da confermare'));
+  const box = h('section', { class: 'scheda-box da-confermare' }, h('h3', null, 'Pagamenti da confermare'),
+    h('p', { class: 'tenue' }, 'Secondo il calendario queste spese sono già scadute. Se sono state pagate tocca Conferma; se l\'importo era diverso tocca Modifica.'));
   const ul = h('ul', { class: 'elenco' });
   occ.forEach(o => {
     const r = ric.find(x => x.id === o.ricorrente_id), previsto = previstoPer(r, mov, o.data);
@@ -231,7 +232,7 @@ function boxDaConfermare(c, st, sezione) {
         preset: Object.assign({}, riga, { importo: numeroInCampo(previsto), casa: riga.casa, tipo: 'uscita' }) });
     };
     ul.append(h('li', null,
-      h('span', null, h('strong', null, r.nome), ' ', h('span', { class: 'tenue' }, formatData(o.data))),
+      h('span', null, h('strong', null, r.nome), ' ', h('span', { class: 'tenue' }, 'scaduta il ' + formatData(o.data))),
       h('span', { class: 'importo' }, previsto == null ? 'da definire' : formatEuro(previsto), r.certezza === 'stimata' ? ' ' : null,
         r.certezza === 'stimata' ? h('span', { class: 'badge stimata' }, 'stimata') : null),
       h('span', null,
@@ -485,7 +486,7 @@ const VISTE = {
       const daPagare = futureOccorrenze(ric.filter(r => conVoce(r.voce)), st.dati.casa_tutte, mese + '-01', dataClamp(ya, ma, 31));
       const totDaPagare = euro(daPagare.reduce((a, o) => a + cent(o.importo || 0), 0));
       ris.append(boxHero('mese', 'Pagato a ' + nomeMese(mese), formatEuro(totale(delMese, 'uscita')),
-        delMese.length + (delMese.length === 1 ? ' spesa' : ' spese') + (daPagare.length ? ' · ancora da pagare: ' + formatEuro(totDaPagare) + ' (' + daPagare.map(o => o.nome).join(', ') + ')' : ''),
+        delMese.length + (delMese.length === 1 ? ' spesa pagata' : ' spese pagate') + (daPagare.length ? ' · da pagare entro fine mese: ' + formatEuro(totDaPagare) + ' (' + daPagare.map(o => o.nome + ' ' + formatData(o.data).slice(0, 5)).join(', ') + ')' : ''),
         totDaPagare > 0 ? barraAvanzamento(totale(delMese, 'uscita'), euro(cent(totale(delMese, 'uscita')) + cent(totDaPagare))) : null),
         h('div', { class: 'riquadri' },
           boxRiquadro('anno', 'Dall\'inizio dell\'anno', formatEuro(totale(dellAnno, 'uscita'))),
