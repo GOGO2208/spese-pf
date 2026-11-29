@@ -5,7 +5,7 @@
   "scope": "./",
   "display": "standalone",
   "background_color": "#f6f5f1",
-  "theme_color": "#2f5d50",
+  "theme_color": "#23344d",
   "lang": "it",
   "icons": [{ "src": "icona.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }
