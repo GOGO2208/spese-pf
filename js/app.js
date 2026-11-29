@@ -495,42 +495,43 @@ const VISTE = {
     c.append(h('h2', null, 'Casa'));
     boxDaConfermare(c, st, 'casa');
     const tutte = filtra(st.dati.casa_tutte.map(m => Object.assign({ tipo: 'uscita', categoria: m.voce }, m)), {});
-    const fc = st.filtriCasa = st.filtriCasa || statoFiltri(st, 'casa');
-    const voci = [...new Set(lista(st, 'casa', 'uscita').concat(tutte.map(m => m.categoria)))];
-    const mese = meseDi(st.oggi), anno = st.oggi.slice(0, 4), [ya, ma] = mese.split('-').map(Number);
+    const mese = meseDi(st.oggi), annoOggi = st.oggi.slice(0, 4), [ya, ma] = mese.split('-').map(Number);
+    // anni possibili: dal primo con una spesa fino a quello corrente; l'anno scelto non si ricorda (ogni apertura parte da oggi)
+    const primoAnno = tutte.reduce((a, m) => m.data.slice(0, 4) < a ? m.data.slice(0, 4) : a, annoOggi);
+    const anno = st.annoCasa = st.annoCasa && st.annoCasa >= primoAnno && st.annoCasa <= annoOggi ? st.annoCasa : annoOggi;
     const ric = (st.dati.ricorrenti || []).filter(r => (r.dove === 'casa' || r.casa) && (!r.fine || r.fine >= st.oggi));
     const fisso = euro(ric.filter(r => r.certezza === 'certa' && r.frequenza === 'mensile').reduce((a, r) => a + cent(importoAl(r, st.oggi) || 0), 0));
-    const ris = h('div');
-    // il filtro per voce vale per le spese (pagato, riepilogo, grafici, elenco); costo fisso, mutuo e scadenze restano interi
-    const ridisegna = () => {
-      ris.replaceChildren();
-      const scelte = fc.categorie || [], conVoce = v => !scelte.length || scelte.includes(v || 'Altro');
-      const righe = filtra(tutte, { categorie: scelte });
-      const delMese = righe.filter(m => meseDi(m.data) === mese), dellAnno = righe.filter(m => m.data.slice(0, 4) === anno);
-      // ancora da pagare nel mese: ricorrenti del mese non confermate (anche quelle già scadute), importo stimato per le bollette
-      const daPagare = futureOccorrenze(ric.filter(r => conVoce(r.voce)), st.dati.casa_tutte, mese + '-01', dataClamp(ya, ma, 31));
-      const totDaPagare = euro(daPagare.reduce((a, o) => a + cent(o.importo || 0), 0));
-      ris.append(boxHero('mese', 'Pagato a ' + nomeMese(mese), formatEuro(totale(delMese, 'uscita')),
-        delMese.length + (delMese.length === 1 ? ' spesa pagata' : ' spese pagate') + (daPagare.length ? ' · da pagare entro fine mese: ' + formatEuro(totDaPagare) + ' (' + daPagare.map(o => o.nome + ' ' + formatData(o.data).slice(0, 5)).join(', ') + ')' : ''),
-        totDaPagare > 0 ? barraAvanzamento(totale(delMese, 'uscita'), euro(cent(totale(delMese, 'uscita')) + cent(totDaPagare))) : null),
-        h('div', { class: 'riquadri' },
-          boxRiquadro('anno', 'Dall\'inizio dell\'anno', formatEuro(totale(dellAnno, 'uscita'))),
-          boxRiquadro('fisso', 'Costo fisso mensile', formatEuro(fisso), 'ricorrenti certe mensili'),
-          boxRiquadro('mutuo', 'Rata mutuo', formatEuro(MUTUO.rata), 'incasso ' + formatEuro(MUTUO.incasso) + ' · debito residuo ' + formatEuro(Math.round(residuoMutuo(st.oggi))) +
-            ' · variabile tra ' + mesiAlVariabile(st.oggi) + ' mesi')));
-      const primo = righe.reduce((a, m) => m.data < a ? m.data : a, st.oggi), mesi = mesiTra([meseDi(primo), spostaMese(mese, -11)].sort()[1], mese);
-      ris.append(graficoBox('Ricorrenti ed extra, mese per mese', barreImpilate(mesi.map(k => {
-        const g = righe.filter(m => meseDi(m.data) === k);
-        return { etichetta: meseBreve(k), parti: { Ricorrenti: totale(g.filter(m => m.tipo_spesa === 'ricorrente'), 'uscita'), Extra: totale(g.filter(m => m.tipo_spesa !== 'ricorrente'), 'uscita') } };
-      }), ['Ricorrenti', 'Extra'])),
-        riepilogoMensile(st, righe, mesi.slice().reverse(), mese, totDaPagare),
-        categorieApribili(st, dellAnno, { titolo: 'Per voce, ' + anno }));
-      const prossime = scadenzario(ric, st.dati.contratti || [], st.dati.casa_tutte, st.oggi, 60);
-      ris.append(h('section', { class: 'scheda-box' }, h('h3', null, 'Prossime scadenze (60 giorni)'), elencoScadenze(prossime)));
-      elencoMovimenti(ris, st, righe, { sezione: 'casa', modificabile: m => m.origine === 'casa', titolo: 'Tutte le spese di casa' });
-    };
-    c.append(h('section', { class: 'scheda-box' }, sceltaCategorie(voci, fc.categorie, v => { fc.categorie = v; scriviLS('filtro:casa', { categorie: v }); ridisegna(); }, 'Voci')), ris);
-    ridisegna();
+    const cambia = n => { st.annoCasa = String(+anno + n); disegna(st); };
+    c.append(h('div', { class: 'cambio-anno' },
+      h('button', { type: 'button', 'data-azione': 'anno-prima', 'aria-label': 'Anno precedente', disabled: anno <= primoAnno, onclick: () => cambia(-1) }, '◀'),
+      h('strong', null, anno),
+      h('button', { type: 'button', 'data-azione': 'anno-dopo', 'aria-label': 'Anno successivo', disabled: anno >= annoOggi, onclick: () => cambia(1) }, '▶')));
+    const righe = tutte.filter(m => m.data.slice(0, 4) === anno), tot = totale(righe, 'uscita');
+    c.append(boxHero('anno', 'Speso per la casa nel ' + anno, formatEuro(tot),
+      righe.length ? righe.length + (righe.length === 1 ? ' spesa' : ' spese') : 'Nessuna spesa nel ' + anno),
+      categorieApribili(st, righe, { titolo: 'Per categoria' }));
+    // riquadri piccoli: il mese in corso (solo nell'anno corrente), costo fisso e mutuo
+    const delMese = tutte.filter(m => meseDi(m.data) === mese);
+    const daPagare = futureOccorrenze(ric, st.dati.casa_tutte, mese + '-01', dataClamp(ya, ma, 31));
+    const totDaPagare = euro(daPagare.reduce((a, o) => a + cent(o.importo || 0), 0)), pagato = totale(delMese, 'uscita');
+    c.append(h('div', { class: 'riquadri' },
+      anno === annoOggi ? boxRiquadro('mese', 'Pagato a ' + nomeMese(mese), formatEuro(pagato),
+        h('span', null, delMese.length + (delMese.length === 1 ? ' spesa pagata' : ' spese pagate') +
+          (daPagare.length ? ' · da pagare entro fine mese: ' + formatEuro(totDaPagare) + ' (' + daPagare.map(o => o.nome + ' ' + formatData(o.data).slice(0, 5)).join(', ') + ')' : ''),
+          totDaPagare > 0 ? barraAvanzamento(pagato, euro(cent(pagato) + cent(totDaPagare))) : null)) : null,
+      boxRiquadro('fisso', 'Costo fisso mensile', formatEuro(fisso), 'ricorrenti certe mensili'),
+      boxRiquadro('mutuo', 'Rata mutuo', formatEuro(MUTUO.rata), 'incasso ' + formatEuro(MUTUO.incasso) + ' · debito residuo ' + formatEuro(Math.round(residuoMutuo(st.oggi))) +
+        ' · variabile tra ' + mesiAlVariabile(st.oggi) + ' mesi')));
+    // mese per mese, solo l'anno scelto (fino al mese corrente se è l'anno in corso; dal primo mese con spese)
+    const primoMese = righe.reduce((a, m) => meseDi(m.data) < a ? meseDi(m.data) : a, anno === annoOggi ? mese : anno + '-12');
+    const mesi = righe.length ? mesiTra(primoMese, anno === annoOggi ? mese : anno + '-12') : [];
+    if (mesi.length) c.append(graficoBox('Ricorrenti ed extra, mese per mese', barreImpilate(mesi.map(k => {
+      const g = righe.filter(m => meseDi(m.data) === k);
+      return { etichetta: meseBreve(k), parti: { Ricorrenti: totale(g.filter(m => m.tipo_spesa === 'ricorrente'), 'uscita'), Extra: totale(g.filter(m => m.tipo_spesa !== 'ricorrente'), 'uscita') } };
+    }), ['Ricorrenti', 'Extra'])), riepilogoMensile(st, righe, mesi.slice().reverse(), mese, totDaPagare));
+    const prossime = scadenzario(ric, st.dati.contratti || [], st.dati.casa_tutte, st.oggi, 60);
+    c.append(h('section', { class: 'scheda-box' }, h('h3', null, 'Prossime scadenze (60 giorni)'), elencoScadenze(prossime)));
+    elencoMovimenti(c, st, righe, { sezione: 'casa', modificabile: m => m.origine === 'casa', titolo: 'Spese di casa nel ' + anno });
     pulsantePiu(c, 'casa', st);
   },
   scadenzario(c, st) {

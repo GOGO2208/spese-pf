@@ -180,3 +180,6 @@ h3 { font-family: var(--f-titoli); font-size: 1.05rem; font-weight: 700; }
 .dettaglio-categoria:not(:empty) { margin: 0 0 6px; padding: 0 0 0 1em; border-top: none; }
 .dettaglio-categoria .movimenti .testo strong { white-space: normal; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .cat-nome::before, .riepilogo summary span:first-child::before { transition: none; } }
+.riquadri [data-riquadro="mese"] { grid-column: 1 / -1; }
+.riga-riepilogo > :not(:first-child) { white-space: nowrap; }
+@media (max-width: 420px) { .riga-riepilogo { grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; font-size: .8rem; } }
