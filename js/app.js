@@ -387,23 +387,32 @@ function riepilogoMensile(st, righe, mesi, meseCorrente, daPagare) {
   });
   return box;
 }
-// barre per categoria: un tocco su una categoria apre sotto l'elenco delle sue spese, un secondo tocco lo chiude
-function graficoCategorie(titolo, st, mov) {
-  const uscite = mov.filter(m => m.tipo === 'uscita'), dett = h('div', { class: 'dettaglio-categoria' });
-  let aperta = null, svg;
-  const scegli = d => {
-    aperta = aperta === d.etichetta ? null : d.etichetta;
-    svg.querySelectorAll('.cliccabile').forEach(g => g.classList.toggle('scelta', g.getAttribute('data-voce') === aperta));
-    dett.replaceChildren();
-    if (aperta == null) return;
-    const righe = uscite.filter(m => m.categoria === aperta);
-    elencoMovimenti(dett, st, righe, { dentro: true, max: 20, titolo: aperta + ' · ' + righe.length + (righe.length === 1 ? ' spesa' : ' spese') + ' · ' + formatEuro(totale(righe, 'uscita')) });
-    dett.append(h('button', { class: 'piccolo', 'data-azione': 'chiudi-categoria', onclick: () => scegli({ etichetta: aperta }) }, 'Chiudi'));
-  };
-  const dati = perCategoria(uscite).map(x => ({ etichetta: x.categoria, valore: x.totale }));
-  svg = barreOrizzontali(dati, { scegli });
-  return h('section', { class: 'scheda-box' }, h('h3', null, titolo),
-    dati.length ? h('p', { class: 'tenue' }, 'Tocca una categoria per vedere le spese.') : null, h('div', { class: 'grafico' }, svg), dett);
+// barre per categoria (HTML): un tocco su una categoria apre subito sotto l'elenco delle sue spese, un secondo tocco lo chiude
+// opz: { tipo: 'uscita'|'entrata', colore, max (per due colonne sulla stessa scala), titolo (se c'è, la funzione restituisce un riquadro) }
+function categorieApribili(st, mov, opz) {
+  opz = opz || {};
+  const tipo = opz.tipo || 'uscita', righe = mov.filter(m => (m.tipo || 'uscita') === tipo), dati = perCategoria(righe);
+  const max = opz.max || Math.max(0, ...dati.map(x => x.totale)) || 1;
+  const box = h('div', { class: 'categorie', 'data-tipo': tipo });
+  if (!dati.length) box.append(h('p', { class: 'tenue' }, 'Nessuna spesa nel periodo.'));
+  dati.forEach(x => {
+    const sue = righe.filter(m => m.categoria === x.categoria), dett = h('div', { class: 'dettaglio-categoria' });
+    const riga = h('button', { type: 'button', class: 'cat-riga', 'data-voce': x.categoria, 'aria-expanded': 'false' },
+      h('span', { class: 'cat-nome' }, x.categoria),
+      h('span', { class: 'cat-valore' }, formatEuro(x.totale), h('small', null, String(sue.length))),
+      h('span', { class: 'cat-barra', 'aria-hidden': 'true' }, h('span', { style: 'width:' + Math.max(1, x.totale / max * 100).toFixed(1) + '%;background:' + (opz.colore || 'var(--s1)') })));
+    riga.addEventListener('click', () => {
+      const apri = riga.getAttribute('aria-expanded') !== 'true';
+      box.querySelectorAll('.cat-riga').forEach(b => b.setAttribute('aria-expanded', 'false'));
+      box.querySelectorAll('.dettaglio-categoria').forEach(d => d.replaceChildren());
+      if (!apri) return;
+      riga.setAttribute('aria-expanded', 'true');
+      elencoMovimenti(dett, st, sue, { dentro: true, max: 20, titolo: sue.length + (sue.length === 1 ? ' spesa' : ' spese') + ' · ' + formatEuro(x.totale) });
+    });
+    box.append(riga, dett);
+  });
+  if (!opz.titolo) return box;
+  return h('section', { class: 'scheda-box' }, h('h3', null, opz.titolo), dati.length ? h('p', { class: 'tenue' }, 'Tocca una categoria per vedere le spese.') : null, box);
 }
 const percentuale = x => x == null ? '—' : (x * 100).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + '%';
 
@@ -421,7 +430,7 @@ function risultatiPersonali(ris, st, tutti, f) {
       boxRiquadro('tasso', 'Tasso di risparmio', percentuale(entrato ? risparmio / entrato : null)),
       venduto || comprato ? boxRiquadro('patrimonio', 'Oro e investimenti', venduto ? 'venduti ' + formatEuro(venduto) : 'comprati ' + formatEuro(comprato),
         (venduto && comprato ? 'comprati ' + formatEuro(comprato) + ' · ' : '') + 'non contano come entrate o spese') : null));
-  ris.append(graficoCategorie('Spese per categoria', st, conti));
+  ris.append(categorieApribili(st, conti, { titolo: 'Spese per categoria' }));
   // ultimi 12 mesi fino alla data "al" (non prima del primo movimento): colonne entrate/uscite affiancate per mese
   const primo = contiSenzaDate.reduce((a, m) => m.data < a ? m.data : a, f.al), inizio = [meseDi(primo), spostaMese(fine, -11)].sort()[1];
   const serie = serieMensile(contiSenzaDate, inizio, fine);
@@ -466,7 +475,7 @@ const VISTE = {
       const mov = filtra(tutti, filtroCalc(f, true)), per = {};
       mov.forEach(m => { per[m.inserita_da] = (per[m.inserita_da] || 0) + cent(m.importo); });
       ris.append(boxHero('totale', 'Totale nel periodo', formatEuro(totale(mov, 'uscita')), mov.length + (mov.length === 1 ? ' spesa' : ' spese')),
-        graficoCategorie('Per categoria', st, mov.map(m => Object.assign({ tipo: 'uscita' }, m))),
+        categorieApribili(st, mov.map(m => Object.assign({ tipo: 'uscita' }, m)), { titolo: 'Per categoria' }),
         graficoBox('Per persona', barreOrizzontali(Object.keys(per).sort().map(k => ({ etichetta: nomeRuolo(k, st), valore: euro(per[k]) })))));
       elencoMovimenti(ris, st, mov, { sezione: 'altre', chi: true });
     };
@@ -507,7 +516,7 @@ const VISTE = {
         return { etichetta: meseBreve(k), parti: { Ricorrenti: totale(g.filter(m => m.tipo_spesa === 'ricorrente'), 'uscita'), Extra: totale(g.filter(m => m.tipo_spesa !== 'ricorrente'), 'uscita') } };
       }), ['Ricorrenti', 'Extra'])),
         riepilogoMensile(st, righe, mesi.slice().reverse(), mese, totDaPagare),
-        graficoCategorie('Per voce, ' + anno, st, dellAnno));
+        categorieApribili(st, dellAnno, { titolo: 'Per voce, ' + anno }));
       const prossime = scadenzario(ric, st.dati.contratti || [], st.dati.casa_tutte, st.oggi, 60);
       ris.append(h('section', { class: 'scheda-box' }, h('h3', null, 'Prossime scadenze (60 giorni)'), elencoScadenze(prossime)));
       elencoMovimenti(ris, st, righe, { sezione: 'casa', modificabile: m => m.origine === 'casa', titolo: 'Tutte le spese di casa' });
