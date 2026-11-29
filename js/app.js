@@ -387,11 +387,13 @@ function riepilogoMensile(st, righe, mesi, meseCorrente, daPagare) {
   });
   return box;
 }
+// totali per categoria di righe già di un solo tipo (perCategoria di calc.js conta solo le uscite)
+const totaliPerCategoria = righe => perCategoria(righe.map(m => Object.assign({}, m, { tipo: 'uscita' })));
 // barre per categoria (HTML): un tocco su una categoria apre subito sotto l'elenco delle sue spese, un secondo tocco lo chiude
 // opz: { tipo: 'uscita'|'entrata', colore, max (per due colonne sulla stessa scala), titolo (se c'è, la funzione restituisce un riquadro) }
 function categorieApribili(st, mov, opz) {
   opz = opz || {};
-  const tipo = opz.tipo || 'uscita', righe = mov.filter(m => (m.tipo || 'uscita') === tipo), dati = perCategoria(righe);
+  const tipo = opz.tipo || 'uscita', righe = mov.filter(m => (m.tipo || 'uscita') === tipo), dati = totaliPerCategoria(righe);
   const max = opz.max || Math.max(0, ...dati.map(x => x.totale)) || 1;
   const box = h('div', { class: 'categorie', 'data-tipo': tipo });
   if (!dati.length) box.append(h('p', { class: 'tenue' }, 'Nessuna spesa nel periodo.'));
@@ -423,14 +425,20 @@ function risultatiPersonali(ris, st, tutti, f) {
   const speso = totale(conti, 'uscita'), entrato = totale(conti, 'entrata'), risparmio = euro(cent(entrato) - cent(speso));
   const venduto = totale(patr, 'entrata'), comprato = totale(patr, 'uscita');
   const fine = meseDi(f.al), media = riepilogoMese(contiSenzaDate, fine).mediaSpeso12;
-  ris.append(boxHero('speso', 'Speso nel periodo', formatEuro(speso), media != null ? 'Media mensile degli ultimi 12 mesi: ' + formatEuro(media) : null),
-    h('div', { class: 'riquadri' },
-      boxRiquadro('entrato', 'Entrate', formatEuro(entrato)),
-      boxRiquadro('risparmio', 'Risparmio', formatEuro(risparmio), null, risparmio < 0 ? 'negativo' : null),
-      boxRiquadro('tasso', 'Tasso di risparmio', percentuale(entrato ? risparmio / entrato : null)),
-      venduto || comprato ? boxRiquadro('patrimonio', 'Oro e investimenti', venduto ? 'venduti ' + formatEuro(venduto) : 'comprati ' + formatEuro(comprato),
-        (venduto && comprato ? 'comprati ' + formatEuro(comprato) + ' · ' : '') + 'non contano come entrate o spese') : null));
-  ris.append(categorieApribili(st, conti, { titolo: 'Spese per categoria' }));
+  // tre numeri in cima: entrate (+), uscite (−), risparmio con la sua percentuale sulle entrate
+  ris.append(h('div', { class: 'tre' },
+    boxRiquadro('entrato', 'Entrate', h('span', { class: 'su' }, '+' + formatEuro(entrato))),
+    boxRiquadro('speso', 'Uscite', h('span', { class: 'giu' }, '−' + formatEuro(speso)), media != null ? 'media 12 mesi ' + formatEuro(media) : null),
+    boxRiquadro('risparmio', 'Risparmio', risparmio < 0 ? '−' + formatEuro(euro(-cent(risparmio))) : formatEuro(risparmio),
+      entrato ? percentuale(risparmio / entrato) + ' delle entrate' : '—', 'pieno' + (risparmio < 0 ? ' negativo' : ''))));
+  if (venduto || comprato) ris.append(h('div', { class: 'riquadri' }, boxRiquadro('patrimonio', 'Oro e investimenti', venduto ? 'venduti ' + formatEuro(venduto) : 'comprati ' + formatEuro(comprato),
+    (venduto && comprato ? 'comprati ' + formatEuro(comprato) + ' · ' : '') + 'non contano come entrate o spese')));
+  // entrate e uscite affiancate, sulla stessa scala
+  const max = Math.max(0, ...totaliPerCategoria(conti.filter(m => m.tipo === 'entrata')).concat(perCategoria(conti)).map(x => x.totale)) || 1;
+  ris.append(h('section', { class: 'scheda-box' }, h('h3', null, 'Da dove arrivano, dove vanno'), h('p', { class: 'tenue' }, 'Tocca una categoria per vedere i movimenti.'),
+    h('div', { class: 'due-colonne' },
+      h('div', null, h('h4', null, 'Entrate'), categorieApribili(st, conti, { tipo: 'entrata', colore: 'var(--s1)', max })),
+      h('div', null, h('h4', null, 'Uscite'), categorieApribili(st, conti, { tipo: 'uscita', colore: 'var(--s2)', max })))));
   // ultimi 12 mesi fino alla data "al" (non prima del primo movimento): colonne entrate/uscite affiancate per mese
   const primo = contiSenzaDate.reduce((a, m) => m.data < a ? m.data : a, f.al), inizio = [meseDi(primo), spostaMese(fine, -11)].sort()[1];
   const serie = serieMensile(contiSenzaDate, inizio, fine);

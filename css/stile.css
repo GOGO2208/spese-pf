@@ -145,13 +145,13 @@ h3 { font-family: var(--f-titoli); font-size: 1.05rem; font-weight: 700; }
 .tre { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
 .tre .riquadro { min-width: 0; padding: 12px; }
 .tre .riquadro .etichetta { font-size: .78rem; }
-.tre .riquadro .valore { font-size: 1.12rem; overflow-wrap: anywhere; }
+.tre .riquadro .valore { font-size: 1.12rem; white-space: nowrap; }
 .tre .riquadro .tenue { font-size: .76rem; }
 .riquadro.pieno { background: var(--primario); color: var(--primario-testo); }
 .riquadro.pieno .etichetta, .riquadro.pieno .tenue { color: inherit; opacity: .8; }
 .riquadro.pieno.negativo { background: var(--carta); color: var(--testo); box-shadow: inset 0 0 0 2px var(--pericolo); }
 .riquadro.pieno.negativo .valore { color: var(--pericolo); }
-@media (max-width: 360px) { .tre { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .tre { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tre .pieno { grid-column: 1 / -1; } .tre .pieno .valore { font-size: 1.5rem; } }
 
 .cambio-anno { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 12px 0 4px; }
 .cambio-anno strong { font-family: var(--f-titoli); font-size: 1.25rem; min-width: 3.2em; text-align: center; }
@@ -174,7 +174,8 @@ h3 { font-family: var(--f-titoli); font-size: 1.05rem; font-weight: 700; }
 .cat-valore small { font-weight: 400; color: var(--tenue); margin-left: 6px; }
 .cat-barra { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--griglia); overflow: hidden; }
 .cat-barra span { display: block; height: 100%; border-radius: inherit; }
-.due-colonne .cat-riga { font-size: .88rem; }
+.due-colonne .cat-riga { font-size: .88rem; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.due-colonne .cat-valore { font-weight: 600; }
 .due-colonne .cat-nome::before { content: none; }
 .dettaglio-categoria:not(:empty) { margin: 0 0 6px; padding: 0 0 0 1em; border-top: none; }
 .dettaglio-categoria .movimenti .testo strong { white-space: normal; overflow-wrap: anywhere; }
