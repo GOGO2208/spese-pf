@@ -412,7 +412,7 @@ function categorieApribili(st, mov, opz) {
       box.querySelectorAll('.dettaglio-categoria').forEach(d => d.replaceChildren());
       if (!apri) return;
       riga.setAttribute('aria-expanded', 'true');
-      elencoMovimenti(dett, st, sue, { dentro: true, max: 20, titolo: sue.length + (sue.length === 1 ? ' spesa' : ' spese') + ' · ' + formatEuro(x.totale) });
+      elencoMovimenti(dett, st, sue, { dentro: true, max: 20, titolo: sue.length + (tipo === 'entrata' ? (sue.length === 1 ? ' movimento' : ' movimenti') : (sue.length === 1 ? ' spesa' : ' spese')) + ' · ' + formatEuro(x.totale) });
     });
     box.append(riga, dett);
   });
