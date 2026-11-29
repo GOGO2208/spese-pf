@@ -113,6 +113,9 @@ const TABELLA = { personali: 'movimenti_personali', altre: 'altre_spese', casa: 
 const numeroInCampo = n => n == null ? '' : String(n).replace('.', ',');
 const opzioni = (valori, scelto) => valori.map(v => h('option', { value: v, selected: v === scelto }, v));
 const conRecenti = (valori, recenti) => (recenti || []).filter(v => valori.includes(v)).concat(valori.filter(v => !(recenti || []).includes(v)));
+// in Altre spese le categorie principali stanno sempre in cima, poi le altre nel loro ordine (niente riordino per le ultime usate)
+const PRINCIPALI_ALTRE = ['Spesa', 'Auto', 'Casa'];
+const principaliPrima = valori => PRINCIPALI_ALTRE.filter(v => valori.includes(v)).concat(valori.filter(v => !PRINCIPALI_ALTRE.includes(v)));
 
 // ---------- modulo di inserimento (sezione: personali | altre | casa)
 // opz.preset: valori iniziali (sostituiscono la bozza); opz.extra: campi aggiunti alla riga (ricorrente_id, ricorrenza_data)
@@ -150,7 +153,7 @@ function moduloSpesa(contenitore, sezione, st, opz) {
         contratti.map(k => h('option', { value: k.id, selected: k.id === v.contratto_id }, (k.fornitore || k.tipo) + (k.oggetto ? ' — ' + k.oggetto : ''))))));
     } else {
       const sez = sezione === 'personali' ? 'personali' : 'altre', tipo = sezione === 'personali' ? v.tipo : 'uscita';
-      const cat = conRecenti(lista(st, sez, tipo), leggiLS('ultime:' + sez + ':' + tipo));
+      const cat = sez === 'altre' ? principaliPrima(lista(st, sez, tipo)) : conRecenti(lista(st, sez, tipo), leggiLS('ultime:' + sez + ':' + tipo));
       modulo.append(campo('categoria', 'Categoria', h('select', null, opzioni(cat, v.categoria || cat[0]))));
     }
     if (sezione === 'personali') {
@@ -487,7 +490,7 @@ const VISTE = {
         graficoBox('Per persona', barreOrizzontali(Object.keys(per).sort().map(k => ({ etichetta: nomeRuolo(k, st), valore: euro(per[k]) })))));
       elencoMovimenti(ris, st, mov, { sezione: 'altre', chi: true });
     };
-    c.append(barraFiltri(st, 'altre', f, { categorie: LISTE.uscita }, ridisegna), ris);
+    c.append(barraFiltri(st, 'altre', f, { categorie: principaliPrima(lista(st, 'altre', 'uscita')) }, ridisegna), ris);
     ridisegna();
     pulsantePiu(c, 'altre', st);
   },
